@@ -73,6 +73,7 @@ The scanner (`mods/bellwether/helpers`) records each request once in a local led
 
 | Endpoint | Purpose |
 |---|---|
+| `GET /`, `GET /privacy` | The home page and privacy policy, linked from Google's sign-in screen |
 | `GET /v1/leaderboard?period=day\|week\|month&metric=cost\|tokens\|commits[&date=YYYY-MM-DD][&country=KR]` | Top 100 with each entry's rank in the previous period, cached at the edge for 60 s. `country` narrows the board to that country's people who show their flag, and `countries` lists every country with such people on the board |
 | `GET /v1/countries?period=day\|week\|month[&date=YYYY-MM-DD]` | Usage summed per country over its public members with the Claude/Codex split; countries with fewer than 3 members are left out. Cached for 60 s |
 | `GET /v1/users/:login` | A listed user's last 30 days and week and month totals, cached for 60 s |
@@ -99,7 +100,7 @@ npm run migrate:remote     # after adding a migration
 npm run deploy
 ```
 
-- Secret: `COMMIT_MARK_KEY` (`openssl rand -hex 32 | npx wrangler secret put COMMIT_MARK_KEY`). Optional `GITHUB_CLIENT_SECRET` lets the server revoke each GitHub token right after sign-in. Google sign-in is offered once `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (a Google OAuth client of the "TVs and Limited Input devices" type) are set as secrets; `/v1/health` lists the sign-ins in `sign_in`.
+- Secret: `COMMIT_MARK_KEY` (`openssl rand -hex 32 | npx wrangler secret put COMMIT_MARK_KEY`). Optional `GITHUB_CLIENT_SECRET` lets the server revoke each GitHub token right after sign-in. Google sign-in is offered once `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (a Google OAuth client of the "TVs and Limited Input devices" type) are set as secrets; `/v1/health` lists the sign-ins in `sign_in`. The live deployment uses the Google Cloud project `ai-token-ranking-2611` (kohana.manage@gmail.com), published to production with only the openid, email and profile scopes.
 - Prices: replace `worker/src/pricing.json` with a newer copy from ai-token-monitor, run the tests, deploy. Mods pick up the new table within a day; days already stored on the server keep their cost until a machine uploads them again.
 - Hide an account from public boards: `npx wrangler d1 execute herdr-token-rank --remote --command "UPDATE users SET hidden = 1 WHERE login = 'name'"`.
 - A daily cron removes expired sessions and data older than 400 days.

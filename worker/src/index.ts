@@ -8,6 +8,7 @@ import { type Board, METRICS, type Metric, countries, leaderboard, profile, stan
 import { FAMILIES, PRICING, PRICING_VERSION, PROVIDERS } from "./pricing";
 import { countryOf, saveUpload } from "./usage";
 import { parseUpload } from "./validate";
+import { homePage, privacyPage } from "./pages";
 
 const MAX_UPLOAD_BYTES = 512 * 1024;
 const PUBLIC_TTL_S = 60;
@@ -76,6 +77,12 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   const endpoint = `${request.method} ${url.pathname}`;
 
   switch (endpoint) {
+    case "GET /":
+      return homePage();
+
+    case "GET /privacy":
+      return privacyPage();
+
     case "GET /v1/health":
       // Clients check `providers` before sending rows from newer tools, so an older server keeps taking their uploads.
       // `sign_in` lists the sign-in providers this deployment offers.
