@@ -25,6 +25,8 @@ interface Totals {
 interface TotalsRow extends Totals {
   user_id: number;
   login: string;
+  /** Set only for accounts that chose to show their flag (and share their country). */
+  flag: string | null;
   avatar_url: string | null;
   previous_rank: number | null;
 }
@@ -47,7 +49,8 @@ export async function leaderboard(env: Env, kind: PeriodKind, metric: Metric, da
          SELECT t.user_id, ROW_NUMBER() OVER (ORDER BY t.${column} DESC, t.user_id ASC) AS place
          FROM period_totals t JOIN users u ON u.id = t.user_id
          WHERE t.period = ?2 AND ${PUBLIC} AND t.${column} > 0)
-       SELECT t.user_id, u.login, u.avatar_url, t.tokens, t.cost_micros, t.commits, before.place AS previous_rank
+       SELECT t.user_id, u.login, u.avatar_url, t.tokens, t.cost_micros, t.commits, before.place AS previous_rank,
+         CASE WHEN u.show_flag = 1 AND u.share_country = 1 THEN u.country END AS flag
        FROM period_totals t JOIN users u ON u.id = t.user_id LEFT JOIN before ON before.user_id = t.user_id
        WHERE t.period = ?1 AND ${PUBLIC} AND t.${column} > 0
        ORDER BY t.${column} DESC, t.user_id ASC LIMIT ${TOP}`,
@@ -68,6 +71,7 @@ export async function leaderboard(env: Env, kind: PeriodKind, metric: Metric, da
       previous_rank: row.previous_rank,
       login: row.login,
       avatar_url: row.avatar_url,
+      country: row.flag,
       ...present(row),
     })),
   };
@@ -186,5 +190,6 @@ export async function profile(env: Env, login: string, nowMs: number) {
     days,
   };
 }
+
 
 

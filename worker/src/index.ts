@@ -114,7 +114,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const mine = await standing(env, user.id, kind, metric, day, board);
       return json({
         user: { login: user.login, avatar_url: user.avatar_url, country: user.country },
-        settings: { listed: user.listed, share_commits: user.share_commits, share_country: user.share_country },
+        settings: { listed: user.listed, share_commits: user.share_commits, share_country: user.share_country, show_flag: user.show_flag },
         ...mine,
       });
     }
@@ -180,6 +180,7 @@ export default {
     ctx.waitUntil(cleanUp(env, Date.now()));
   },
 } satisfies ExportedHandler<Env>;
+
 
 
 
