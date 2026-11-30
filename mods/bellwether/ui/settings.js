@@ -64,7 +64,7 @@ export function settingsTab(s, t) {
   const body = v_flex().gap(12);
   body.child(languageRow(s, t)).child(rule(t));
   if (s.login) {
-    const settings = s.settings ?? { listed: true, share_commits: true };
+    const settings = s.settings ?? { listed: true, share_commits: true, share_country: true };
     body
       .child(h_flex().gap(10).items_center()
         .child(avatar(s.login, s.avatarPath(s.login), 32))
@@ -77,7 +77,11 @@ export function settingsTab(s, t) {
       .child(setting("tr-listed", tr("Show me on the leaderboard"), tr("Off keeps your totals private; you still see your own rank."),
         settings.listed, (on, cx) => s.act.changeSetting("listed", on, cx), t))
       .child(setting("tr-commits", tr("Share my commit count"), tr("Off removes commits you already shared."),
-        settings.share_commits, (on, cx) => s.act.changeSetting("share_commits", on, cx), t));
+        settings.share_commits, (on, cx) => s.act.changeSetting("share_commits", on, cx), t))
+      // Servers from before country totals answer no share_country; they count no countries either.
+      .when(settings.share_country !== undefined, (e) => e.child(setting("tr-country", tr("Count me in my country"),
+        tr("Adds your usage to your country's total on the country board. Only countries with 3 or more people are shown; off forgets your country."),
+        settings.share_country, (on, cx) => s.act.changeSetting("share_country", on, cx), t)));
   } else {
     body.child(v_flex().gap(8)
       .child(div().font_semibold().text_color(t.foreground).child(tr("Not signed in")))
@@ -106,3 +110,4 @@ export function settingsTab(s, t) {
       ? tr("Costs are estimates at API list prices (prices v{version}); subscription plans are not reflected. Days are UTC.", { version: s.pricingVersion })
       : tr("Costs are estimates at API list prices; subscription plans are not reflected. Days are UTC.")));
 }
+
