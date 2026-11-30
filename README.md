@@ -73,11 +73,11 @@ The scanner (`mods/bellwether/helpers`) records each request once in a local led
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /v1/leaderboard?period=day\|week\|month&metric=cost\|tokens\|commits[&date=YYYY-MM-DD]` | Top 100 with each entry's rank in the previous period, cached at the edge for 60 s |
+| `GET /v1/leaderboard?period=day\|week\|month&metric=cost\|tokens\|commits[&date=YYYY-MM-DD][&country=KR]` | Top 100 with each entry's rank in the previous period, cached at the edge for 60 s. `country` narrows the board to that country's people who show their flag, and `countries` lists every country with such people on the board |
 | `GET /v1/countries?period=day\|week\|month[&date=YYYY-MM-DD]` | Usage summed per country over its public members with the Claude/Codex split; countries with fewer than 3 members are left out. Cached for 60 s |
 | `GET /v1/users/:login` | A listed user's last 30 days and week and month totals, cached for 60 s |
 | `GET /v1/pricing` | The price table the server ranks with, cached for an hour |
-| `GET /v1/me?period=&metric=[&date=]` | Your totals, rank and settings |
+| `GET /v1/me?period=&metric=[&date=][&country=]` | Your totals, rank and settings; with `country`, your rank on that country's board, null unless you show your flag there |
 | `PATCH /v1/me` | `{ "listed": bool, "share_commits": bool, "share_country": bool, "show_flag": bool, "avatar": "github"\|"custom"\|"initials" }`; turning `share_country` off also forgets the stored country, `show_flag` adds `country` to your leaderboard entries, and `avatar` picks the picture shown as `avatar_url` (`custom` needs an uploaded picture, `initials` shows none) |
 | `PUT /v1/me/avatar`, `DELETE /v1/me/avatar` | Upload `{ "image": "data:image/png\|jpeg\|webp;base64,…" }` (at most 64 KB) and show it, or remove it and go back to the GitHub avatar |
 | `GET /v1/avatars/:id?v=` | An uploaded picture; the URL changes with each upload, so it is cached for good |

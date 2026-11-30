@@ -16,6 +16,12 @@ const PROFILE_DAYS = 30;
 
 /** Accounts that show on public boards: not hidden by an admin, not opted out by their owner. */
 const PUBLIC = "u.hidden = 0 AND u.listed = 1";
+/** Accounts whose country is public: they share it and chose to show their flag. Only these are on a country's board. */
+const FLAGGED = "u.show_flag = 1 AND u.share_country = 1 AND u.country IS NOT NULL";
+/** The condition that narrows a board to one country, whose code is bound at `slot`. */
+const inCountry = (country: string | null, slot: number) => (country ? `AND ${FLAGGED} AND u.country = ?${slot}` : "");
+/** The country's binding, present only on a country's board (SQLite refuses unused bindings). */
+const countryBinding = (country: string | null) => (country ? [country] : []);
 
 interface Totals {
   tokens: number;
@@ -42,25 +48,36 @@ function previousPeriod(kind: PeriodKind, day: string) {
   return periodOf(kind, utcDay(start - DAY_MS));
 }
 
-export async function leaderboard(env: Env, origin: string, kind: PeriodKind, metric: Metric, day: string, board: Board = "all") {
+/**
+ * The top 100 for a period, over everyone or, with `country`, over the people in it who show their flag.
+ * `countries` lists every country with such people on this board, for picking one.
+ */
+export async function leaderboard(
+  env: Env, origin: string, kind: PeriodKind, metric: Metric, day: string, board: Board = "all", country: string | null = null,
+) {
   const period = periodOf(kind, day);
   const previous = previousPeriod(kind, day);
   const column = METRICS[metric];
-  const [top, count] = await env.DB.batch<TotalsRow | { participants: number }>([
+  const [top, count, flagged] = await env.DB.batch<TotalsRow | { participants: number } | CountryCount>([
     env.DB.prepare(
       `WITH before AS (
          SELECT t.user_id, ROW_NUMBER() OVER (ORDER BY t.${column} DESC, t.user_id ASC) AS place
          FROM period_totals t JOIN users u ON u.id = t.user_id
-         WHERE t.period = ?2 AND ${PUBLIC} AND t.${column} > 0)
+         WHERE t.period = ?2 AND ${PUBLIC} AND t.${column} > 0 ${inCountry(country, 3)})
        SELECT t.user_id, u.login, u.avatar_url, t.tokens, t.cost_micros, t.commits, before.place AS previous_rank,
-         CASE WHEN u.show_flag = 1 AND u.share_country = 1 THEN u.country END AS flag, u.avatar_choice, u.avatar_version
+         CASE WHEN ${FLAGGED} THEN u.country END AS flag, u.avatar_choice, u.avatar_version
        FROM period_totals t JOIN users u ON u.id = t.user_id LEFT JOIN before ON before.user_id = t.user_id
-       WHERE t.period = ?1 AND ${PUBLIC} AND t.${column} > 0
+       WHERE t.period = ?1 AND ${PUBLIC} AND t.${column} > 0 ${inCountry(country, 3)}
        ORDER BY t.${column} DESC, t.user_id ASC LIMIT ${TOP}`,
-    ).bind(keyOf(board, period.key), keyOf(board, previous.key)),
+    ).bind(keyOf(board, period.key), keyOf(board, previous.key), ...countryBinding(country)),
     env.DB.prepare(
       `SELECT COUNT(*) AS participants FROM period_totals t JOIN users u ON u.id = t.user_id
-       WHERE t.period = ?1 AND ${PUBLIC} AND t.${column} > 0`,
+       WHERE t.period = ?1 AND ${PUBLIC} AND t.${column} > 0 ${inCountry(country, 2)}`,
+    ).bind(keyOf(board, period.key), ...countryBinding(country)),
+    env.DB.prepare(
+      `SELECT u.country, COUNT(*) AS participants FROM period_totals t JOIN users u ON u.id = t.user_id
+       WHERE t.period = ?1 AND ${PUBLIC} AND t.${column} > 0 AND ${FLAGGED}
+       GROUP BY u.country ORDER BY participants DESC, u.country ASC`,
     ).bind(keyOf(board, period.key)),
   ]);
   const rows = (top?.results ?? []) as TotalsRow[];
@@ -68,7 +85,9 @@ export async function leaderboard(env: Env, origin: string, kind: PeriodKind, me
     period,
     metric,
     family: board,
+    country,
     participants: (count?.results?.[0] as { participants: number } | undefined)?.participants ?? 0,
+    countries: (flagged?.results ?? []) as CountryCount[],
     entries: rows.map((row, index) => ({
       rank: index + 1,
       previous_rank: row.previous_rank,
@@ -78,6 +97,11 @@ export async function leaderboard(env: Env, origin: string, kind: PeriodKind, me
       ...present(row),
     })),
   };
+}
+
+interface CountryCount {
+  country: string;
+  participants: number;
 }
 
 /** A country appears only once this many public accounts in it have usage in the period. */
@@ -144,8 +168,13 @@ export async function countries(env: Env, kind: PeriodKind, day: string) {
   };
 }
 
-/** The signed-in user's totals and rank. Rank is null when the user has nothing in this metric. */
-export async function standing(env: Env, userId: number, kind: PeriodKind, metric: Metric, day: string, board: Board = "all") {
+/**
+ * The signed-in user's totals and rank, over everyone or over one country's board. Rank is null when the
+ * user has nothing in this metric, or is not on that country's board (it lists only people showing their flag).
+ */
+export async function standing(
+  env: Env, userId: number, kind: PeriodKind, metric: Metric, day: string, board: Board = "all", country: string | null = null,
+) {
   const period = periodOf(kind, day);
   const key = keyOf(board, period.key);
   const column = METRICS[metric];
@@ -153,15 +182,17 @@ export async function standing(env: Env, userId: number, kind: PeriodKind, metri
     .bind(key, userId).first<Totals>();
   const totals = mine ?? { tokens: 0, cost_micros: 0, commits: 0 };
   const value = totals[column];
+  const onBoard = country === null ||
+    (await env.DB.prepare(`SELECT 1 AS yes FROM users u WHERE u.id = ?1 AND ${FLAGGED} AND u.country = ?2`).bind(userId, country).first()) !== null;
   let rank: number | null = null;
-  if (value > 0) {
+  if (value > 0 && onBoard) {
     const ahead = await env.DB.prepare(
       `SELECT COUNT(*) AS ahead FROM period_totals t JOIN users u ON u.id = t.user_id
-       WHERE t.period = ?1 AND ${PUBLIC} AND t.user_id != ?3 AND (t.${column} > ?2 OR (t.${column} = ?2 AND t.user_id < ?3))`,
-    ).bind(key, value, userId).first<{ ahead: number }>();
+       WHERE t.period = ?1 AND ${PUBLIC} AND t.user_id != ?3 AND (t.${column} > ?2 OR (t.${column} = ?2 AND t.user_id < ?3)) ${inCountry(country, 4)}`,
+    ).bind(key, value, userId, ...countryBinding(country)).first<{ ahead: number }>();
     rank = (ahead?.ahead ?? 0) + 1;
   }
-  return { period, metric, family: board, rank, ...present(totals) };
+  return { period, metric, family: board, country, rank, ...present(totals) };
 }
 
 /** A public account's last 30 days and its week and month totals, or null when it is not public. */

@@ -45,7 +45,10 @@ function rankingQuery(url: URL, nowMs: number) {
   if (board !== "all" && metric === "commits") throw new HttpError(400, "bad_metric", "Commits are not split by model family.");
   const start = dayStartMs(day);
   if (start === null || start > nowMs + DAY_MS || start < nowMs - HISTORY_DAYS * DAY_MS) throw new HttpError(400, "bad_date");
-  return { kind, metric, day, board };
+  // One country's board: an ISO 3166-1 alpha-2 code.
+  const country = url.searchParams.get("country");
+  if (country !== null && !/^[A-Z]{2}$/.test(country)) throw new HttpError(400, "bad_country");
+  return { kind, metric, day, board, country };
 }
 
 /**
@@ -79,10 +82,10 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return cachedPublic(request, env, ctx, `${url.origin}/v1/pricing?v=${PRICING_VERSION}`, PRICING_TTL_S, async () => json(PRICING));
 
     case "GET /v1/leaderboard": {
-      const { kind, metric, day, board } = rankingQuery(url, nowMs);
-      const cacheUrl = `${url.origin}/v1/leaderboard?period=${kind}&metric=${metric}&date=${day}&family=${board}`;
+      const { kind, metric, day, board, country } = rankingQuery(url, nowMs);
+      const cacheUrl = `${url.origin}/v1/leaderboard?period=${kind}&metric=${metric}&date=${day}&family=${board}&country=${country ?? ""}`;
       return cachedPublic(request, env, ctx, cacheUrl, PUBLIC_TTL_S, async () =>
-        json({ ...(await leaderboard(env, url.origin, kind, metric, day, board)), generated_at: new Date(nowMs).toISOString() }));
+        json({ ...(await leaderboard(env, url.origin, kind, metric, day, board, country)), generated_at: new Date(nowMs).toISOString() }));
     }
 
     case "GET /v1/countries": {
@@ -113,8 +116,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
 
     case "GET /v1/me": {
       const user = await signedIn(request, env, nowMs);
-      const { kind, metric, day, board } = rankingQuery(url, nowMs);
-      const mine = await standing(env, user.id, kind, metric, day, board);
+      const { kind, metric, day, board, country } = rankingQuery(url, nowMs);
+      const mine = await standing(env, user.id, kind, metric, day, board, country);
       return json({
         user: { login: user.login, avatar_url: avatarUrlOf(url.origin, user), github_avatar_url: user.avatar_url, country: user.country },
         settings: {
