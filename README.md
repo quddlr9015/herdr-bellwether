@@ -55,7 +55,7 @@ Nothing leaves your machine until you sign in, apart from downloading the price 
 - the first 16 hex characters of each commit id you authored in the last 40 days, unless you turn commit sharing off (the server stores only a keyed hash of them, so a commit seen on two machines counts once);
 - a random id for the machine, so two machines add up instead of overwriting each other.
 
-Prompts, code, file names, repository names and paths are never sent. The server also records the country Cloudflare reports for your latest upload; it is used only in per-country totals, which list a country once at least 3 public accounts in it have usage in the period, and never shown for one account unless you turn on **Show my flag**, which puts your country's flag beside your login on the leaderboard (off by default). The leaderboard and your profile show your GitHub login, avatar and totals; turn **Show me on the leaderboard** off to keep them private (an open profile can stay cached for up to a minute). GitHub sign-in asks for no permissions (public profile only), and the server never stores the GitHub token. **Delete my data** removes your account and everything uploaded for it.
+Prompts, code, file names, repository names and paths are never sent. The server also records the country Cloudflare reports for your latest upload; it is used only in per-country totals, which list a country once at least 3 public accounts in it have usage in the period, and never shown for one account unless you turn on **Show my flag**, which puts your country's flag beside your login on the leaderboard (off by default). The leaderboard and your profile show your username (your GitHub login unless you pick another), picture and totals; turn **Show me on the leaderboard** off to keep them private (an open profile can stay cached for up to a minute). GitHub sign-in asks for no permissions (public profile only). Google sign-in asks for your basic profile; the server keeps your Google account id, name and picture, never your email, and drops the Google token right after sign-in. The server never stores the GitHub token. **Delete my data** removes your account and everything uploaded for it.
 
 ## How it counts
 
@@ -77,12 +77,14 @@ The scanner (`mods/bellwether/helpers`) records each request once in a local led
 | `GET /v1/countries?period=day\|week\|month[&date=YYYY-MM-DD]` | Usage summed per country over its public members with the Claude/Codex split; countries with fewer than 3 members are left out. Cached for 60 s |
 | `GET /v1/users/:login` | A listed user's last 30 days and week and month totals, cached for 60 s |
 | `GET /v1/pricing` | The price table the server ranks with, cached for an hour |
-| `GET /v1/me?period=&metric=[&date=][&country=]` | Your totals, rank and settings; with `country`, your rank on that country's board, null unless you show your flag there |
-| `PATCH /v1/me` | `{ "listed": bool, "share_commits": bool, "share_country": bool, "show_flag": bool, "avatar": "github"\|"custom"\|"initials" }`; turning `share_country` off also forgets the stored country, `show_flag` adds `country` to your leaderboard entries, and `avatar` picks the picture shown as `avatar_url` (`custom` needs an uploaded picture, `initials` shows none) |
+| `GET /v1/me?period=&metric=[&date=][&country=]` | Your totals, rank, settings, `login_source` and the sign-ins (`identities`) that open your account; with `country`, your rank on that country's board, null unless you show your flag there |
+| `PATCH /v1/me` | `{ "login": string, "listed": bool, "share_commits": bool, "share_country": bool, "show_flag": bool, "avatar": "github"\|"custom"\|"initials" }`; `login` is 3 to 39 letters, digits or hyphens and unique regardless of case (409 `login_taken`), turning `share_country` off also forgets the stored country, `show_flag` adds `country` to your leaderboard entries, and `avatar` picks the picture shown as `avatar_url` (`github` is the sign-in picture, GitHub's or else Google's; `custom` needs an uploaded picture, `initials` shows none) |
 | `PUT /v1/me/avatar`, `DELETE /v1/me/avatar` | Upload `{ "image": "data:image/png\|jpeg\|webp;base64,…" }` (at most 64 KB) and show it, or remove it and go back to the GitHub avatar |
 | `GET /v1/avatars/:id?v=` | An uploaded picture; the URL changes with each upload, so it is cached for good |
 | `POST /v1/usage` | Upload day totals |
-| `POST /v1/auth/device`, `POST /v1/auth/token` | GitHub device flow |
+| `POST /v1/auth/device`, `POST /v1/auth/token` | Device-flow sign-in with `{ "provider": "github"\|"google" }` (no body means GitHub). A new Google account, or a GitHub one whose login is taken, gets a made-up login (`login_source: "generated"`). With `"link": true` and your session, the approved sign-in is added to your account instead: `linked`, or `in_use` with the other account's `login` and a `merge_token` |
+| `POST /v1/me/merge` | `{ "merge_token" }` from a link: moves that account's usage, sign-ins and sessions into yours and deletes it. Where both uploaded the same machine's day, the newer upload wins; your login and settings stay |
+| `DELETE /v1/me/identities/:provider/:subject` | Removes a sign-in from your account; the last one cannot go |
 | `POST /v1/auth/logout`, `DELETE /v1/me` | End the session, delete the account |
 
 Every upload replaces that machine's day totals and recomputes the user's day, week and month totals in one transaction, so a leaderboard read touches only the rows it returns. Uploads are validated (40-day window, integer counts, size limits) and rate limited per user; every endpoint is rate limited per IP.
@@ -97,7 +99,7 @@ npm run migrate:remote     # after adding a migration
 npm run deploy
 ```
 
-- Secret: `COMMIT_MARK_KEY` (`openssl rand -hex 32 | npx wrangler secret put COMMIT_MARK_KEY`). Optional `GITHUB_CLIENT_SECRET` lets the server revoke each GitHub token right after sign-in.
+- Secret: `COMMIT_MARK_KEY` (`openssl rand -hex 32 | npx wrangler secret put COMMIT_MARK_KEY`). Optional `GITHUB_CLIENT_SECRET` lets the server revoke each GitHub token right after sign-in. Google sign-in is offered once `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (a Google OAuth client of the "TVs and Limited Input devices" type) are set as secrets; `/v1/health` lists the sign-ins in `sign_in`.
 - Prices: replace `worker/src/pricing.json` with a newer copy from ai-token-monitor, run the tests, deploy. Mods pick up the new table within a day; days already stored on the server keep their cost until a machine uploads them again.
 - Hide an account from public boards: `npx wrangler d1 execute herdr-token-rank --remote --command "UPDATE users SET hidden = 1 WHERE login = 'name'"`.
 - A daily cron removes expired sessions and data older than 400 days.

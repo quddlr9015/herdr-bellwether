@@ -6,6 +6,9 @@ import pricing from "../src/pricing.json";
 import { countryOf, familyTotals } from "../src/usage";
 import { avatarUrlOf, parseAvatar } from "../src/avatars";
 import { parseUpload } from "../src/validate";
+import { checkLogin, loginSeed, mergeSource, mergeToken } from "../src/accounts";
+import { googleIdentity } from "../src/auth";
+import type { Env } from "../src/env";
 
 const MILLION = 1_000_000;
 const row = (overrides: Partial<UsageRow>): UsageRow => ({
@@ -161,5 +164,36 @@ describe("avatars", () => {
     expect(avatarUrlOf("https://api.test", { ...row, avatar_choice: "custom" })).toBe("https://api.test/v1/avatars/7?v=99");
     expect(avatarUrlOf("https://api.test", { ...row, avatar_choice: "github" })).toBe(row.avatar_url);
     expect(avatarUrlOf("https://api.test", { ...row, avatar_choice: "initials" })).toBeNull();
+  });
+});
+describe("accounts", () => {
+  it("accepts GitHub-shaped logins only", () => {
+    expect(checkLogin("ada-lovelace")).toBe("ada-lovelace");
+    for (const bad of ["ab", "-ada", "ada-", "ada_l", "a".repeat(40), 7]) expect(() => checkLogin(bad)).toThrow(HttpError);
+  });
+
+  it("makes a login seed from a name or email local part", () => {
+    expect(loginSeed("Byung.Ik_Hyun+test")).toBe("byung-ik-hyun-test");
+    expect(loginSeed("홍길동")).toBe("user");
+    expect(loginSeed("x".repeat(50))).toHaveLength(30);
+    expect(checkLogin(loginSeed("--Ada  Lovelace--") + "-1234")).toBe("ada-lovelace-1234");
+  });
+
+  it("reads who signed in from a Google ID token without storing the email", () => {
+    const payload = btoa(JSON.stringify({ sub: "1081", name: "Ada", email: "ada.l@example.com", picture: "https://lh3.googleusercontent.com/a/x" }))
+      .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    expect(googleIdentity("h." + payload + ".s")).toEqual({
+      provider: "google", subject: "1081", name: "Ada", avatar_url: "https://lh3.googleusercontent.com/a/x", suggestion: "ada.l",
+    });
+    expect(() => googleIdentity("nonsense")).toThrow(HttpError);
+  });
+
+  it("accepts a merge token only for its own account before it expires", async () => {
+    const env = { COMMIT_MARK_KEY: "test-key" } as Env;
+    const token = await mergeToken(env, 5, 9, 2_000);
+    await expect(mergeSource(env, 5, token, 1_000)).resolves.toBe(9);
+    await expect(mergeSource(env, 6, token, 1_000)).rejects.toThrow(HttpError);
+    await expect(mergeSource(env, 5, token, 3_000)).rejects.toThrow(HttpError);
+    await expect(mergeSource(env, 5, token.replace("5.9", "5.8"), 1_000)).rejects.toThrow(HttpError);
   });
 });

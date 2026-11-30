@@ -1,5 +1,6 @@
 import { avatarUrlOf, deleteAvatar, parseAvatar, readAvatar, saveAvatar } from "./avatars";
-import { deleteAccount, endSession, pollDeviceFlow, requireUser, startDeviceFlow, updateSettings } from "./auth";
+import { changeLogin, identitiesOf, linkIdentity, mergeAccounts, mergeSource, signInWith, unlinkIdentity } from "./accounts";
+import { deleteAccount, endSession, parseProvider, pollDeviceFlow, providersOf, requireUser, startDeviceFlow, updateSettings } from "./auth";
 import { DAY_MS, dayStartMs, type PeriodKind, utcDay } from "./dates";
 import type { Env, RateLimiter } from "./env";
 import { HttpError, errorResponse, json, readJson } from "./http";
@@ -15,8 +16,9 @@ const HISTORY_DAYS = 400;
 const PERIOD_KINDS: readonly PeriodKind[] = ["day", "week", "month"];
 const PROFILE_PATH = /^\/v1\/users\/([A-Za-z0-9-]{1,39})$/;
 const AVATAR_PATH = /^\/v1\/avatars\/(\d{1,15})$/;
+const IDENTITY_PATH = /^\/v1\/me\/identities\/(github|google)\/([A-Za-z0-9_-]{1,64})$/;
 const MAX_AVATAR_REQUEST_BYTES = 100 * 1024;
-const KNOWN_PATHS = ["/v1/health", "/v1/pricing", "/v1/leaderboard", "/v1/countries", "/v1/auth/device", "/v1/auth/token", "/v1/auth/logout", "/v1/me", "/v1/me/avatar", "/v1/usage"];
+const KNOWN_PATHS = ["/v1/health", "/v1/pricing", "/v1/leaderboard", "/v1/countries", "/v1/auth/device", "/v1/auth/token", "/v1/auth/logout", "/v1/me", "/v1/me/avatar", "/v1/me/merge", "/v1/usage"];
 
 async function limit(limiter: RateLimiter, key: string): Promise<void> {
   const { success } = await limiter.limit({ key });
@@ -76,7 +78,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   switch (endpoint) {
     case "GET /v1/health":
       // Clients check `providers` before sending rows from newer tools, so an older server keeps taking their uploads.
-      return json({ ok: true, pricing_version: PRICING_VERSION, providers: PROVIDERS, families: FAMILIES });
+      // `sign_in` lists the sign-in providers this deployment offers.
+      return json({ ok: true, pricing_version: PRICING_VERSION, providers: PROVIDERS, families: FAMILIES, sign_in: providersOf(env) });
 
     case "GET /v1/pricing":
       return cachedPublic(request, env, ctx, `${url.origin}/v1/pricing?v=${PRICING_VERSION}`, PRICING_TTL_S, async () => json(PRICING));
@@ -97,15 +100,21 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
 
     case "POST /v1/auth/device": {
       await limit(env.AUTH_LIMITER, clientIp(request));
-      return json(await startDeviceFlow(env));
+      // Clients from before Google send no body and mean GitHub.
+      const body = request.headers.get("content-type") ? await readJson(request, 1024) : {};
+      return json(await startDeviceFlow(env, parseProvider(env, (body as { provider?: unknown })?.provider)));
     }
 
     case "POST /v1/auth/token": {
       await limit(env.AUTH_LIMITER, clientIp(request));
-      const body = await readJson(request, 4096);
-      const deviceCode = (body as { device_code?: unknown })?.device_code;
-      if (typeof deviceCode !== "string" || !/^[A-Za-z0-9_-]{8,128}$/.test(deviceCode)) throw new HttpError(400, "bad_device_code");
-      return json(await pollDeviceFlow(env, ctx, deviceCode, nowMs));
+      const body = (await readJson(request, 4096)) as { device_code?: unknown; provider?: unknown; link?: unknown } | null;
+      const deviceCode = body?.device_code;
+      if (typeof deviceCode !== "string" || !/^[A-Za-z0-9_./~+-]{8,512}$/.test(deviceCode)) throw new HttpError(400, "bad_device_code");
+      // With `link`, the approved sign-in is added to the account of the session sending it.
+      const linking = body?.link === true ? await signedIn(request, env, nowMs) : null;
+      const result = await pollDeviceFlow(env, ctx, parseProvider(env, body?.provider), deviceCode);
+      if (result.status !== "approved") return json(result);
+      return json(linking ? await linkIdentity(env, linking, result.identity, nowMs) : await signInWith(env, result.identity, nowMs));
     }
 
     case "POST /v1/auth/logout": {
@@ -119,7 +128,11 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const { kind, metric, day, board, country } = rankingQuery(url, nowMs);
       const mine = await standing(env, user.id, kind, metric, day, board, country);
       return json({
-        user: { login: user.login, avatar_url: avatarUrlOf(url.origin, user), github_avatar_url: user.avatar_url, country: user.country },
+        user: {
+          login: user.login, login_source: user.login_source, avatar_url: avatarUrlOf(url.origin, user),
+          // The provider picture (GitHub's, else Google's), offered even while another is shown; named before Google sign-in.
+          github_avatar_url: user.avatar_url, country: user.country, identities: await identitiesOf(env, user.id),
+        },
         settings: {
           listed: user.listed, share_commits: user.share_commits, share_country: user.share_country, show_flag: user.show_flag,
           avatar: user.avatar_choice, has_custom_avatar: user.has_custom_avatar,
@@ -131,7 +144,20 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     case "PATCH /v1/me": {
       const user = await signedIn(request, env, nowMs);
       await limit(env.WRITE_LIMITER, `user:${user.id}`);
-      return json({ settings: await updateSettings(env, user, await readJson(request, 1024), nowMs) });
+      const body = await readJson(request, 1024);
+      const login = (body as { login?: unknown } | null)?.login;
+      const changed = login === undefined ? user.login : await changeLogin(env, user, login, nowMs);
+      return json({ login: changed, settings: await updateSettings(env, user, body, nowMs) });
+    }
+
+    case "POST /v1/me/merge": {
+      const user = await signedIn(request, env, nowMs);
+      await limit(env.WRITE_LIMITER, `user:${user.id}`);
+      const from = await mergeSource(env, user.id, (await readJson(request, 1024) as { merge_token?: unknown } | null)?.merge_token, nowMs);
+      const exists = await env.DB.prepare("SELECT 1 AS yes FROM users WHERE id = ?1").bind(from).first();
+      if (!exists) throw new HttpError(404, "not_found", "That account no longer exists.");
+      await mergeAccounts(env, user, from, nowMs);
+      return json({ ok: true });
     }
 
     case "DELETE /v1/me": {
@@ -159,6 +185,13 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const upload = parseUpload(await readJson(request, MAX_UPLOAD_BYTES), nowMs);
       return json({ ok: true, ...(await saveUpload(env, user.id, user.share_commits, upload, nowMs, countryOf(request.cf))) });
     }
+  }
+
+  const identity = IDENTITY_PATH.exec(url.pathname);
+  if (identity && request.method === "DELETE") {
+    const user = await signedIn(request, env, nowMs);
+    await unlinkIdentity(env, user, identity[1]!, identity[2]!, nowMs);
+    return json({ identities: await identitiesOf(env, user.id) });
   }
 
   // Uploaded pictures: their URL carries the upload's version, so a response never goes stale.

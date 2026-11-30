@@ -47,9 +47,6 @@ export async function saveUpload(env: Env, userId: number, shareCommits: boolean
     ),
   );
 
-  const touched = periodsTouching(upload.days.map(({ day }) => day));
-  const periods = touched.map((p) => [p.key, p.from, p.to]);
-  const familyPeriods = touched.flatMap((p) => FAMILIES.map((family) => [`${family}:${p.key}`, family, p.from, p.to]));
   const familyDays = upload.days.flatMap(familyTotals);
 
   await env.DB.batch([
@@ -65,6 +62,29 @@ export async function saveUpload(env: Env, userId: number, shareCommits: boolean
       `INSERT OR IGNORE INTO commit_marks (user_id, mark, day)
        SELECT ?1, c.value ->> '$[0]', c.value ->> '$[1]' FROM json_each(?2) AS c`,
     ).bind(userId, JSON.stringify(marks)),
+    // Family rows: the uploaded days are replaced whole, so a family that vanished from a day drops out.
+    env.DB.prepare(
+      `DELETE FROM device_family_days WHERE user_id = ?1 AND device_id = ?2 AND day IN (SELECT value FROM json_each(?3))`,
+    ).bind(userId, upload.deviceId, JSON.stringify(upload.days.map(({ day }) => day))),
+    env.DB.prepare(
+      `INSERT INTO device_family_days (user_id, device_id, day, family, tokens, cost_micros, updated_at)
+       SELECT ?1, ?2, d.value ->> '$[0]', d.value ->> '$[1]', d.value ->> '$[2]', d.value ->> '$[3]', ?3 FROM json_each(?4) AS d`,
+    ).bind(userId, upload.deviceId, nowMs, JSON.stringify(familyDays)),
+    ...refreshTotals(env, userId, upload.days.map(({ day }) => day), nowMs),
+  ]);
+
+  return { days: dayTotals.length, commits: marks.length, periods: periodsTouching(upload.days.map(({ day }) => day)).length };
+}
+
+/**
+ * Statements that recompute a user's day/week/month totals, overall and per family, for every
+ * period touching `days` from the stored device rows. Run them after the rows change, in the same batch.
+ */
+export function refreshTotals(env: Env, userId: number, days: string[], nowMs: number): D1PreparedStatement[] {
+  const touched = periodsTouching(days);
+  const periods = touched.map((p) => [p.key, p.from, p.to]);
+  const familyPeriods = touched.flatMap((p) => FAMILIES.map((family) => [`${family}:${p.key}`, family, p.from, p.to]));
+  return [
     env.DB.prepare(
       `INSERT INTO period_totals (period, user_id, tokens, cost_micros, commits, updated_at)
        SELECT p.value ->> '$[0]', ?1,
@@ -80,14 +100,6 @@ export async function saveUpload(env: Env, userId: number, shareCommits: boolean
          tokens = excluded.tokens, cost_micros = excluded.cost_micros,
          commits = excluded.commits, updated_at = excluded.updated_at`,
     ).bind(userId, nowMs, JSON.stringify(periods)),
-    // Family rows: the uploaded days are replaced whole, so a family that vanished from a day drops out.
-    env.DB.prepare(
-      `DELETE FROM device_family_days WHERE user_id = ?1 AND device_id = ?2 AND day IN (SELECT value FROM json_each(?3))`,
-    ).bind(userId, upload.deviceId, JSON.stringify(upload.days.map(({ day }) => day))),
-    env.DB.prepare(
-      `INSERT INTO device_family_days (user_id, device_id, day, family, tokens, cost_micros, updated_at)
-       SELECT ?1, ?2, d.value ->> '$[0]', d.value ->> '$[1]', d.value ->> '$[2]', d.value ->> '$[3]', ?3 FROM json_each(?4) AS d`,
-    ).bind(userId, upload.deviceId, nowMs, JSON.stringify(familyDays)),
     env.DB.prepare(
       `INSERT INTO period_totals (period, user_id, tokens, cost_micros, commits, updated_at)
        SELECT p.value ->> '$[0]', ?1,
@@ -105,9 +117,5 @@ export async function saveUpload(env: Env, userId: number, shareCommits: boolean
       `DELETE FROM period_totals WHERE user_id = ?1 AND period IN (SELECT value ->> '$[0]' FROM json_each(?2))
          AND tokens = 0 AND cost_micros = 0`,
     ).bind(userId, JSON.stringify(familyPeriods)),
-  ]);
-
-  return { days: dayTotals.length, commits: marks.length, periods: periods.length };
+  ];
 }
-
-

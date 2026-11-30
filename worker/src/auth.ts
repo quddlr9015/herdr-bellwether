@@ -9,10 +9,16 @@ const SESSION_DAYS = 180;
 const RENEW_WITHIN_DAYS = 30;
 const MAX_SESSIONS_PER_USER = 20;
 const USER_AGENT = "herdr-token-rank";
+const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
+
+export const PROVIDERS = ["github", "google"] as const;
+export type Provider = (typeof PROVIDERS)[number];
 
 export interface SessionUser {
   id: number;
   login: string;
+  /** 'github' follows the GitHub login, 'chosen' was picked by the owner, 'generated' was made up at sign-up. */
+  login_source: string;
   avatar_url: string | null;
   listed: boolean;
   share_commits: boolean;
@@ -25,39 +31,132 @@ export interface SessionUser {
   tokenHash: string;
 }
 
-interface GitHubTokenReply {
-  access_token?: string;
-  error?: string;
-  interval?: number;
+/** Who approved a device flow, as the provider reports it. `suggestion` seeds the login of a new account. */
+export interface Identity {
+  provider: Provider;
+  subject: string;
+  /** What the owner recognises it by: the GitHub login or the Google name. */
+  name: string;
+  avatar_url: string | null;
+  suggestion: string;
+}
+
+export type PollResult =
+  | { status: "pending" | "expired" | "denied" }
+  | { status: "slow_down"; interval?: number }
+  | { status: "approved"; identity: Identity };
+
+/** Sign-in providers this deployment can use; Google needs its client id and secret. */
+export function providersOf(env: Env): Provider[] {
+  return env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? ["github", "google"] : ["github"];
+}
+
+/** A provider from a request body; clients from before Google send none and mean GitHub. */
+export function parseProvider(env: Env, value: unknown): Provider {
+  const provider = value ?? "github";
+  if (!(PROVIDERS as readonly unknown[]).includes(provider)) throw new HttpError(400, "bad_provider");
+  if (!providersOf(env).includes(provider as Provider)) throw new HttpError(400, "provider_unavailable", "This server does not offer that sign-in.");
+  return provider as Provider;
+}
+
+/** Posts a form and reads the JSON answer. OAuth servers answer device-flow states as 4xx JSON, so only 5xx and non-JSON fail. */
+async function postForm(service: string, url: string, form: Record<string, string>): Promise<Record<string, unknown>> {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded", "user-agent": USER_AGENT },
+    body: new URLSearchParams(form),
+  });
+  const failed = new HttpError(502, service + "_unavailable", service + " answered " + response.status + ".");
+  if (response.status >= 500) throw failed;
+  try {
+    return (await response.json()) as Record<string, unknown>;
+  } catch {
+    throw failed;
+  }
+}
+
+/** Starts the provider's device flow. The person enters `user_code` at `verification_uri`. */
+export async function startDeviceFlow(env: Env, provider: Provider) {
+  const reply = provider === "google"
+    ? await postForm("google", "https://oauth2.googleapis.com/device/code", { client_id: env.GOOGLE_CLIENT_ID!, scope: "openid email profile" })
+    : await postForm("github", "https://github.com/login/device/code", { client_id: env.GITHUB_CLIENT_ID, scope: "" });
+  if (typeof reply.device_code !== "string") throw new HttpError(502, provider + "_unavailable", String(reply.error ?? "no device code"));
+  return {
+    provider,
+    device_code: reply.device_code,
+    user_code: reply.user_code,
+    // Google calls it verification_url.
+    verification_uri: reply.verification_uri ?? reply.verification_url,
+    expires_in: reply.expires_in,
+    interval: reply.interval,
+  };
+}
+
+/** The device-flow states both providers share, or null once there is a token. */
+function pendingState(reply: Record<string, unknown>): PollResult | null {
+  if (reply.error === "authorization_pending") return { status: "pending" };
+  if (reply.error === "slow_down") return { status: "slow_down", interval: reply.interval as number | undefined };
+  if (reply.error === "expired_token") return { status: "expired" };
+  if (reply.error === "access_denied") return { status: "denied" };
+  if (typeof reply.access_token !== "string") throw new HttpError(400, "device_flow_failed", String(reply.error ?? "no token"));
+  return null;
+}
+
+/** One poll of the device flow. On approval it says who signed in and drops the provider's token. */
+export async function pollDeviceFlow(env: Env, ctx: ExecutionContext, provider: Provider, deviceCode: string): Promise<PollResult> {
+  if (provider === "google") {
+    const reply = await postForm("google", "https://oauth2.googleapis.com/token", {
+      client_id: env.GOOGLE_CLIENT_ID!, client_secret: env.GOOGLE_CLIENT_SECRET!, device_code: deviceCode, grant_type: DEVICE_GRANT,
+    });
+    const state = pendingState(reply);
+    if (state) return state;
+    ctx.waitUntil(postForm("google", "https://oauth2.googleapis.com/revoke", { token: reply.access_token as string })
+      .catch((error) => console.error("google revoke failed", String(error))));
+    return { status: "approved", identity: googleIdentity(String(reply.id_token ?? "")) };
+  }
+  const reply = await postForm("github", "https://github.com/login/oauth/access_token", {
+    client_id: env.GITHUB_CLIENT_ID, device_code: deviceCode, grant_type: DEVICE_GRANT,
+  });
+  const state = pendingState(reply);
+  if (state) return state;
+  const accessToken = reply.access_token as string;
+  const user = await fetchGitHubUser(accessToken);
+  ctx.waitUntil(revokeGitHubToken(env, accessToken).catch((error) => console.error("token revoke failed", String(error))));
+  return {
+    status: "approved",
+    identity: { provider: "github", subject: String(user.id), name: user.login, avatar_url: user.avatar_url ?? null, suggestion: user.login },
+  };
+}
+
+/**
+ * Who signed in, from the ID token in Google's token reply. It came straight from Google over TLS,
+ * so its claims are read without checking the signature (OpenID Connect Core 3.1.3.7).
+ */
+export function googleIdentity(idToken: string): Identity {
+  let claims: { sub?: unknown; name?: unknown; picture?: unknown; email?: unknown };
+  try {
+    const base64 = idToken.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/");
+    claims = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))));
+  } catch {
+    throw new HttpError(502, "google_unavailable", "Google sent no readable ID token.");
+  }
+  if (typeof claims.sub !== "string" || !claims.sub) throw new HttpError(502, "google_unavailable", "Google sent no account id.");
+  const name = typeof claims.name === "string" ? claims.name : "";
+  const email = typeof claims.email === "string" ? claims.email : "";
+  return {
+    provider: "google",
+    subject: claims.sub,
+    name: name || email.split("@")[0] || "Google",
+    avatar_url: typeof claims.picture === "string" && claims.picture.startsWith("https://") ? claims.picture : null,
+    // The email's local part reads most like a login; the email itself is not stored.
+    suggestion: email.split("@")[0] || name,
+  };
 }
 
 interface GitHubUser {
   id: number;
   login: string;
   avatar_url?: string;
-}
-
-async function postGitHubForm(url: string, form: Record<string, string>): Promise<Record<string, unknown>> {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded", "user-agent": USER_AGENT },
-    body: new URLSearchParams(form),
-  });
-  if (!response.ok) throw new HttpError(502, "github_unavailable", `GitHub answered ${response.status}.`);
-  return response.json();
-}
-
-/** Starts GitHub's device flow. The person enters `user_code` at `verification_uri`. */
-export async function startDeviceFlow(env: Env) {
-  const reply = await postGitHubForm("https://github.com/login/device/code", { client_id: env.GITHUB_CLIENT_ID, scope: "" });
-  if (typeof reply.device_code !== "string") throw new HttpError(502, "github_unavailable", String(reply.error ?? "no device code"));
-  return {
-    device_code: reply.device_code,
-    user_code: reply.user_code,
-    verification_uri: reply.verification_uri,
-    expires_in: reply.expires_in,
-    interval: reply.interval,
-  };
 }
 
 async function fetchGitHubUser(accessToken: string): Promise<GitHubUser> {
@@ -89,43 +188,19 @@ async function revokeGitHubToken(env: Env, accessToken: string): Promise<void> {
   });
 }
 
-async function createSession(env: Env, user: GitHubUser, nowMs: number): Promise<string> {
+/** A new session for the account, keeping only its newest MAX_SESSIONS_PER_USER. */
+export async function createSession(env: Env, userId: number, nowMs: number): Promise<string> {
   const token = randomToken(SESSION_PREFIX);
   const tokenHash = await sha256Hex(token);
   await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO users (id, login, avatar_url, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)
-       ON CONFLICT (id) DO UPDATE SET login = excluded.login, avatar_url = excluded.avatar_url, updated_at = excluded.updated_at`,
-    ).bind(user.id, user.login, user.avatar_url ?? null, nowMs),
     env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?1, ?2, ?3, ?4)")
-      .bind(tokenHash, user.id, nowMs, nowMs + SESSION_DAYS * DAY_MS),
+      .bind(tokenHash, userId, nowMs, nowMs + SESSION_DAYS * DAY_MS),
     env.DB.prepare(
       `DELETE FROM sessions WHERE user_id = ?1 AND token_hash NOT IN
          (SELECT token_hash FROM sessions WHERE user_id = ?1 ORDER BY created_at DESC LIMIT ?2)`,
-    ).bind(user.id, MAX_SESSIONS_PER_USER),
+    ).bind(userId, MAX_SESSIONS_PER_USER),
   ]);
   return token;
-}
-
-/** One poll of the device flow. On approval it creates our own session and forgets the GitHub token. */
-export async function pollDeviceFlow(env: Env, ctx: ExecutionContext, deviceCode: string, nowMs: number) {
-  const reply = (await postGitHubForm("https://github.com/login/oauth/access_token", {
-    client_id: env.GITHUB_CLIENT_ID,
-    device_code: deviceCode,
-    grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-  })) as GitHubTokenReply;
-
-  if (reply.error === "authorization_pending") return { status: "pending" as const };
-  if (reply.error === "slow_down") return { status: "slow_down" as const, interval: reply.interval };
-  if (reply.error === "expired_token") return { status: "expired" as const };
-  if (reply.error === "access_denied") return { status: "denied" as const };
-  if (!reply.access_token) throw new HttpError(400, "device_flow_failed", reply.error ?? "no token");
-
-  const accessToken = reply.access_token;
-  const user = await fetchGitHubUser(accessToken);
-  ctx.waitUntil(revokeGitHubToken(env, accessToken).catch((error) => console.error("token revoke failed", String(error))));
-  const token = await createSession(env, user, nowMs);
-  return { status: "ok" as const, token, user: { login: user.login, avatar_url: user.avatar_url ?? null } };
 }
 
 /** The signed-in user for a `Bearer htr_…` header. Renews sessions that are close to expiring. */
@@ -135,10 +210,10 @@ export async function requireUser(request: Request, env: Env, nowMs: number): Pr
   if (!match?.[1]) throw new HttpError(401, "unauthorized");
   const tokenHash = await sha256Hex(match[1]);
   const row = await env.DB.prepare(
-    `SELECT s.expires_at, u.id, u.login, u.avatar_url, u.listed, u.share_commits, u.share_country, u.show_flag, u.country,
+    `SELECT s.expires_at, u.id, u.login, u.login_source, u.avatar_url, u.listed, u.share_commits, u.share_country, u.show_flag, u.country,
        u.avatar_choice, u.avatar_version, u.custom_avatar IS NOT NULL AS has_custom_avatar FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ?1`,
-  ).bind(tokenHash).first<{ expires_at: number; id: number; login: string; avatar_url: string | null; listed: number; share_commits: number; share_country: number; show_flag: number; country: string | null;
+  ).bind(tokenHash).first<{ expires_at: number; id: number; login: string; login_source: string; avatar_url: string | null; listed: number; share_commits: number; share_country: number; show_flag: number; country: string | null;
     avatar_choice: string; avatar_version: number; has_custom_avatar: number }>();
   if (!row || row.expires_at <= nowMs) throw new HttpError(401, "unauthorized");
   if (row.expires_at - nowMs < RENEW_WITHIN_DAYS * DAY_MS) {
@@ -148,6 +223,7 @@ export async function requireUser(request: Request, env: Env, nowMs: number): Pr
   return {
     id: row.id,
     login: row.login,
+    login_source: row.login_source,
     avatar_url: row.avatar_url,
     listed: row.listed === 1,
     share_commits: row.share_commits === 1,
@@ -204,8 +280,3 @@ export async function endSession(env: Env, user: SessionUser): Promise<void> {
 export async function deleteAccount(env: Env, user: SessionUser): Promise<void> {
   await env.DB.prepare("DELETE FROM users WHERE id = ?1").bind(user.id).run();
 }
-
-
-
-
-
