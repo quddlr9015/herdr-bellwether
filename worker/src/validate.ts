@@ -1,12 +1,11 @@
 import { DAY_MS, dayStartMs, utcDay } from "./dates";
 import { HttpError } from "./http";
-import type { Bucket, Provider, UsageRow } from "./pricing";
+import { type Bucket, PROVIDERS, type Provider, type UsageRow } from "./pricing";
 
 export const UPLOAD_WINDOW_DAYS = 40;
 const MAX_ROWS_PER_DAY = 400;
 const MAX_COMMITS = 5_000;
 const MAX_TOKENS = 1e13;
-const PROVIDERS: readonly Provider[] = ["claude", "codex"];
 const TOKEN_FIELDS = ["input", "cache_read", "cache_write_5m", "cache_write_1h", "output"] as const;
 
 export interface UploadDay {
@@ -71,3 +70,4 @@ export function parseUpload(body: unknown, nowMs: number): Upload {
   });
   return { deviceId, days: parsed };
 }
+

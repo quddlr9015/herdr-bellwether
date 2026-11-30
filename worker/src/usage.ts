@@ -100,8 +100,14 @@ export async function saveUpload(env: Env, userId: number, shareCommits: boolean
        ON CONFLICT (period, user_id) DO UPDATE SET
          tokens = excluded.tokens, cost_micros = excluded.cost_micros, updated_at = excluded.updated_at`,
     ).bind(userId, nowMs, JSON.stringify(familyPeriods)),
+    // Every family is recomputed for each touched period; keep only the ones with usage.
+    env.DB.prepare(
+      `DELETE FROM period_totals WHERE user_id = ?1 AND period IN (SELECT value ->> '$[0]' FROM json_each(?2))
+         AND tokens = 0 AND cost_micros = 0`,
+    ).bind(userId, JSON.stringify(familyPeriods)),
   ]);
 
   return { days: dayTotals.length, commits: marks.length, periods: periods.length };
 }
+
 

@@ -81,42 +81,58 @@ interface CountryRow {
   members: number;
   tokens: number;
   cost_micros: number;
-  claude_tokens: number;
-  claude_cost_micros: number;
-  codex_tokens: number;
-  codex_cost_micros: number;
 }
 
+interface CountryFamilyRow {
+  country: string;
+  family: string;
+  tokens: number;
+  cost_micros: number;
+}
+
+/** Accounts counted toward a country's totals in a period: public, sharing a known country, with usage. */
+const COUNTED = `${PUBLIC} AND u.share_country = 1 AND u.country IS NOT NULL`;
+
 /**
- * Usage summed per country over its public members, with the Claude/Codex split. Countries with
- * fewer than MIN_COUNTRY_MEMBERS members are left out, so no total is one person's.
+ * Usage summed per country over its public members, split by model family. Countries with fewer
+ * than MIN_COUNTRY_MEMBERS members are left out, so no total is one person's.
  */
 export async function countries(env: Env, kind: PeriodKind, day: string) {
   const period = periodOf(kind, day);
-  const { results } = await env.DB.prepare(
-    `SELECT u.country, COUNT(*) AS members, SUM(t.tokens) AS tokens, SUM(t.cost_micros) AS cost_micros,
-       COALESCE(SUM(c.tokens), 0) AS claude_tokens, COALESCE(SUM(c.cost_micros), 0) AS claude_cost_micros,
-       COALESCE(SUM(x.tokens), 0) AS codex_tokens, COALESCE(SUM(x.cost_micros), 0) AS codex_cost_micros
-     FROM period_totals t JOIN users u ON u.id = t.user_id
-     LEFT JOIN period_totals c ON c.period = ?2 AND c.user_id = t.user_id
-     LEFT JOIN period_totals x ON x.period = ?3 AND x.user_id = t.user_id
-     WHERE t.period = ?1 AND ${PUBLIC} AND u.share_country = 1 AND u.country IS NOT NULL AND t.tokens > 0
-     GROUP BY u.country HAVING COUNT(*) >= ?4
-     ORDER BY tokens DESC, u.country ASC`,
-  ).bind(period.key, `claude:${period.key}`, `codex:${period.key}`, MIN_COUNTRY_MEMBERS).all<CountryRow>();
+  const [totals, families] = await env.DB.batch<CountryRow | CountryFamilyRow>([
+    env.DB.prepare(
+      `SELECT u.country, COUNT(*) AS members, SUM(t.tokens) AS tokens, SUM(t.cost_micros) AS cost_micros
+       FROM period_totals t JOIN users u ON u.id = t.user_id
+       WHERE t.period = ?1 AND ${COUNTED} AND t.tokens > 0
+       GROUP BY u.country HAVING COUNT(*) >= ?2
+       ORDER BY tokens DESC, u.country ASC`,
+    ).bind(period.key, MIN_COUNTRY_MEMBERS),
+    // Family rows are keyed "<family>:<period>"; only members counted above (usage in the period) are summed.
+    env.DB.prepare(
+      `SELECT u.country, substr(f.period, 1, instr(f.period, ':') - 1) AS family,
+         SUM(f.tokens) AS tokens, SUM(f.cost_micros) AS cost_micros
+       FROM period_totals f JOIN users u ON u.id = f.user_id
+       JOIN period_totals t ON t.user_id = f.user_id AND t.period = ?1 AND t.tokens > 0
+       WHERE f.period LIKE '%:' || ?1 AND ${COUNTED} AND f.tokens > 0
+       GROUP BY u.country, family`,
+    ).bind(period.key),
+  ]);
+  const byCountry = new Map<string, Record<string, { tokens: number; cost_usd: number }>>();
+  for (const row of (families?.results ?? []) as CountryFamilyRow[]) {
+    const split = byCountry.get(row.country) ?? {};
+    split[row.family] = { tokens: row.tokens, cost_usd: row.cost_micros / 1e6 };
+    byCountry.set(row.country, split);
+  }
   return {
     period,
     min_members: MIN_COUNTRY_MEMBERS,
-    countries: results.map((row, index) => ({
+    countries: ((totals?.results ?? []) as CountryRow[]).map((row, index) => ({
       rank: index + 1,
       country: row.country,
       members: row.members,
       tokens: row.tokens,
       cost_usd: row.cost_micros / 1e6,
-      families: {
-        claude: { tokens: row.claude_tokens, cost_usd: row.claude_cost_micros / 1e6 },
-        codex: { tokens: row.codex_tokens, cost_usd: row.codex_cost_micros / 1e6 },
-      },
+      families: byCountry.get(row.country) ?? {},
     })),
   };
 }
@@ -170,4 +186,5 @@ export async function profile(env: Env, login: string, nowMs: number) {
     days,
   };
 }
+
 

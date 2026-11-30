@@ -3,7 +3,7 @@ import { DAY_MS, dayStartMs, type PeriodKind, utcDay } from "./dates";
 import type { Env, RateLimiter } from "./env";
 import { HttpError, errorResponse, json, readJson } from "./http";
 import { type Board, METRICS, type Metric, countries, leaderboard, profile, standing } from "./leaderboard";
-import { FAMILIES, PRICING, PRICING_VERSION } from "./pricing";
+import { FAMILIES, PRICING, PRICING_VERSION, PROVIDERS } from "./pricing";
 import { countryOf, saveUpload } from "./usage";
 import { parseUpload } from "./validate";
 
@@ -35,7 +35,9 @@ function rankingQuery(url: URL, nowMs: number) {
   const day = url.searchParams.get("date") ?? utcDay(nowMs);
   if (!PERIOD_KINDS.includes(kind)) throw new HttpError(400, "bad_period");
   if (!(metric in METRICS)) throw new HttpError(400, "bad_metric");
-  const board = (url.searchParams.get("family") ?? "all") as Board;
+  // Herdr mods still ask for "codex", the name GPT models had before every maker got a board.
+  const asked = url.searchParams.get("family") ?? "all";
+  const board = (asked === "codex" ? "gpt" : asked) as Board;
   if (board !== "all" && !(FAMILIES as readonly string[]).includes(board)) throw new HttpError(400, "bad_family");
   if (board !== "all" && metric === "commits") throw new HttpError(400, "bad_metric", "Commits are not split by model family.");
   const start = dayStartMs(day);
@@ -67,7 +69,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
 
   switch (endpoint) {
     case "GET /v1/health":
-      return json({ ok: true, pricing_version: PRICING_VERSION });
+      // Clients check `providers` before sending rows from newer tools, so an older server keeps taking their uploads.
+      return json({ ok: true, pricing_version: PRICING_VERSION, providers: PROVIDERS, families: FAMILIES });
 
     case "GET /v1/pricing":
       return cachedPublic(request, env, ctx, `${url.origin}/v1/pricing?v=${PRICING_VERSION}`, PRICING_TTL_S, async () => json(PRICING));
@@ -177,5 +180,6 @@ export default {
     ctx.waitUntil(cleanUp(env, Date.now()));
   },
 } satisfies ExportedHandler<Env>;
+
 
 

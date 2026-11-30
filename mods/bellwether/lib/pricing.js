@@ -31,6 +31,33 @@ export function modelFamily(provider, model) {
   return provider;
 }
 
+/**
+ * Families of models by maker beyond Claude and GPT, checked in order (the first match wins).
+ * The server ranks and splits usage by these; the mod itself only draws Claude and Codex.
+ */
+const OTHER_MAKERS = [
+  ["gemini", /gemini|gemma/],
+  ["grok", /grok/],
+  ["deepseek", /deepseek/],
+  ["qwen", /qwen|qwq/],
+  ["kimi", /kimi|moonshot/],
+  ["glm", /glm|zhipu/],
+  ["mistral", /mistral|mixtral|codestral|devstral|magistral|ministral/],
+  ["llama", /llama/],
+];
+
+/** Every maker family, in display order; "other" holds models no rule recognises. */
+export const MAKERS = ["claude", "gpt", ...OTHER_MAKERS.map(([maker]) => maker), "other"];
+
+/** The maker family of a model id, whichever tool ran it: a Claude model run through Codex is "claude". */
+export function modelMaker(model) {
+  const id = normalizeModel(model);
+  if (isAnthropic(id)) return "claude";
+  if (isOpenAI(id)) return "gpt";
+  const match = OTHER_MAKERS.find(([, pattern]) => pattern.test(id));
+  return match ? match[0] : "other";
+}
+
 function findEntry(table, model) {
   const match = table.models.find((entry) => model.includes(canonical(entry.match)));
   const entry = match ?? table.models.find((e) => e.match === table.default) ?? table.models[0];
@@ -74,6 +101,26 @@ export function costMicros(pricing, row, day) {
   return (row.input + row.cache_write_5m + row.cache_write_1h) * input + row.cache_read * cachedInput + row.output * output;
 }
 
+/**
+ * Cost of one row in micro-dollars from a maker's own table (Gemini, Grok, Kimi, GLM, DeepSeek...).
+ * Cache reads use the table's cache-read rate; cache writes use its cache-write rate when it has
+ * one, else the input rate, as OpenAI-style tables bill them.
+ */
+export function costFromTable(table, row, day) {
+  const rates = ratesOn(findEntry(table, normalizeModel(row.model)), day);
+  const tier = rates.high_context;
+  const high = tier && BUCKET_FLOORS[row.bucket] >= tier.threshold_tokens ? tier : undefined;
+  const input = high?.input || rates.input;
+  const output = high?.output || rates.output;
+  const cacheRead = high?.cached_input || high?.cache_read || rates.cache_read || rates.cached_input || 0;
+  const cacheWrite = high?.cache_write ?? rates.cache_write ?? input;
+  const cacheWrite1h = high?.cache_write_1h || rates.cache_write_1h || cacheWrite;
+  return row.input * input + row.output * output + row.cache_read * cacheRead
+    + row.cache_write_5m * cacheWrite + row.cache_write_1h * cacheWrite1h;
+}
+
 export function totalTokens(row) {
   return row.input + row.cache_read + row.cache_write_5m + row.cache_write_1h + row.output;
 }
+
+

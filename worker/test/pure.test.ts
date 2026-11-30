@@ -11,7 +11,7 @@ const row = (overrides: Partial<UsageRow>): UsageRow => ({
   provider: "claude", model: "claude-sonnet-4-5", bucket: 0,
   input: 0, cache_read: 0, cache_write_5m: 0, cache_write_1h: 0, output: 0, ...overrides,
 });
-const entry = (table: "claude" | "codex", match: string) => {
+const entry = (table: "claude" | "codex" | "gemini", match: string) => {
   const found = (pricing[table].models as { match: string }[]).find((m) => m.match === match);
   if (!found) throw new Error(match);
   return found as Record<string, any>;
@@ -101,7 +101,7 @@ describe("families", () => {
     const totals = familyTotals({ day: "2026-11-20", rows, commits: [] });
     expect(totals.map(([day, family, tokens]) => [day, family, tokens])).toEqual([
       ["2026-11-20", "claude", 1_500],
-      ["2026-11-20", "codex", 2_000],
+      ["2026-11-20", "gpt", 2_000],
     ]);
     const all = Math.round(rows.reduce((sum, r) => sum + costMicros(r, "2026-11-20"), 0));
     expect(Math.abs(totals.reduce((sum, t) => sum + t[3], 0) - all)).toBeLessThanOrEqual(1);
@@ -109,7 +109,21 @@ describe("families", () => {
 
   it("leaves out a family with no usage that day", () => {
     const totals = familyTotals({ day: "2026-11-20", rows: [row({ provider: "codex", model: "gpt-6.1-sol", input: 10 })], commits: [] });
-    expect(totals.map(([, family]) => family)).toEqual(["codex"]);
+    expect(totals.map(([, family]) => family)).toEqual(["gpt"]);
+  });
+
+  it("names every maker, whichever tool or gateway ran the model", () => {
+    const families = ["gemini-2.5-pro", "openrouter/qwen/qwen3-vl-235b-a22b-instruct", "llama3.1:latest", "grok-code-fast-1",
+      "deepseek-chat", "kimi-k2-instruct", "glm-4.6", "devstral-medium", "some-new-model"]
+      .map((model) => familyTotals({ day: "2026-11-20", rows: [row({ provider: "opencode", model, input: 10 })], commits: [] })[0]?.[1]);
+    expect(families).toEqual(["gemini", "qwen", "llama", "grok", "deepseek", "kimi", "glm", "mistral", "other"]);
+  });
+
+  it("prices other makers from their own table and leaves unpriced ones at zero", () => {
+    const gemini = entry("gemini" as never, "gemini-2.5-pro");
+    expect(costMicros(row({ provider: "gemini", model: "gemini-2.5-pro", input: MILLION }), "2026-11-20")).toBeCloseTo(gemini.input * MILLION);
+    expect(costMicros(row({ provider: "opencode", model: "deepseek-chat", output: MILLION }), "2026-11-20")).toBeGreaterThan(0);
+    expect(costMicros(row({ provider: "opencode", model: "llama3.1:latest", input: MILLION }), "2026-11-20")).toBe(0);
   });
 });
 
@@ -123,3 +137,4 @@ describe("countryOf", () => {
     expect(countryOf(undefined)).toBeNull();
   });
 });
+
