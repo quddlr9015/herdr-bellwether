@@ -4,6 +4,7 @@ import { HttpError } from "../src/http";
 import { type UsageRow, costMicros, normalizeModel, totalTokens } from "../src/pricing";
 import pricing from "../src/pricing.json";
 import { countryOf, familyTotals } from "../src/usage";
+import { avatarUrlOf, parseAvatar } from "../src/avatars";
 import { parseUpload } from "../src/validate";
 
 const MILLION = 1_000_000;
@@ -138,3 +139,27 @@ describe("countryOf", () => {
   });
 });
 
+
+describe("avatars", () => {
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
+  const webp = btoa("RIFF\u0000\u0000\u0000\u0000WEBPVP8 ");
+
+  it("takes PNG and WebP pictures whose bytes match their type", () => {
+    expect(parseAvatar({ image: "data:image/png;base64," + png })).toEqual({ type: "image/png", base64: png });
+    expect(parseAvatar({ image: "data:image/webp;base64," + webp }).type).toBe("image/webp");
+  });
+
+  it("refuses a mislabelled, oversized or non-image upload", () => {
+    expect(() => parseAvatar({ image: "data:image/jpeg;base64," + png })).toThrow(/not a JPEG/);
+    expect(() => parseAvatar({ image: "data:image/png;base64," + btoa("x".repeat(70_000)) })).toThrow(/64 KB/);
+    expect(() => parseAvatar({ image: "data:image/svg+xml;base64," + png })).toThrow(/PNG, JPEG or WebP/);
+    expect(() => parseAvatar({})).toThrow();
+  });
+
+  it("points at the uploaded picture, the GitHub one, or none", () => {
+    const row = { id: 7, avatar_url: "https://avatars.githubusercontent.com/u/7", avatar_version: 99 };
+    expect(avatarUrlOf("https://api.test", { ...row, avatar_choice: "custom" })).toBe("https://api.test/v1/avatars/7?v=99");
+    expect(avatarUrlOf("https://api.test", { ...row, avatar_choice: "github" })).toBe(row.avatar_url);
+    expect(avatarUrlOf("https://api.test", { ...row, avatar_choice: "initials" })).toBeNull();
+  });
+});

@@ -1,3 +1,4 @@
+import { avatarUrlOf, deleteAvatar, parseAvatar, readAvatar, saveAvatar } from "./avatars";
 import { deleteAccount, endSession, pollDeviceFlow, requireUser, startDeviceFlow, updateSettings } from "./auth";
 import { DAY_MS, dayStartMs, type PeriodKind, utcDay } from "./dates";
 import type { Env, RateLimiter } from "./env";
@@ -13,7 +14,9 @@ const PRICING_TTL_S = 60 * 60;
 const HISTORY_DAYS = 400;
 const PERIOD_KINDS: readonly PeriodKind[] = ["day", "week", "month"];
 const PROFILE_PATH = /^\/v1\/users\/([A-Za-z0-9-]{1,39})$/;
-const KNOWN_PATHS = ["/v1/health", "/v1/pricing", "/v1/leaderboard", "/v1/countries", "/v1/auth/device", "/v1/auth/token", "/v1/auth/logout", "/v1/me", "/v1/usage"];
+const AVATAR_PATH = /^\/v1\/avatars\/(\d{1,15})$/;
+const MAX_AVATAR_REQUEST_BYTES = 100 * 1024;
+const KNOWN_PATHS = ["/v1/health", "/v1/pricing", "/v1/leaderboard", "/v1/countries", "/v1/auth/device", "/v1/auth/token", "/v1/auth/logout", "/v1/me", "/v1/me/avatar", "/v1/usage"];
 
 async function limit(limiter: RateLimiter, key: string): Promise<void> {
   const { success } = await limiter.limit({ key });
@@ -79,7 +82,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const { kind, metric, day, board } = rankingQuery(url, nowMs);
       const cacheUrl = `${url.origin}/v1/leaderboard?period=${kind}&metric=${metric}&date=${day}&family=${board}`;
       return cachedPublic(request, env, ctx, cacheUrl, PUBLIC_TTL_S, async () =>
-        json({ ...(await leaderboard(env, kind, metric, day, board)), generated_at: new Date(nowMs).toISOString() }));
+        json({ ...(await leaderboard(env, url.origin, kind, metric, day, board)), generated_at: new Date(nowMs).toISOString() }));
     }
 
     case "GET /v1/countries": {
@@ -113,8 +116,11 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const { kind, metric, day, board } = rankingQuery(url, nowMs);
       const mine = await standing(env, user.id, kind, metric, day, board);
       return json({
-        user: { login: user.login, avatar_url: user.avatar_url, country: user.country },
-        settings: { listed: user.listed, share_commits: user.share_commits, share_country: user.share_country, show_flag: user.show_flag },
+        user: { login: user.login, avatar_url: avatarUrlOf(url.origin, user), github_avatar_url: user.avatar_url, country: user.country },
+        settings: {
+          listed: user.listed, share_commits: user.share_commits, share_country: user.share_country, show_flag: user.show_flag,
+          avatar: user.avatar_choice, has_custom_avatar: user.has_custom_avatar,
+        },
         ...mine,
       });
     }
@@ -131,6 +137,19 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ ok: true });
     }
 
+    case "PUT /v1/me/avatar": {
+      const user = await signedIn(request, env, nowMs);
+      await limit(env.WRITE_LIMITER, `user:${user.id}`);
+      await saveAvatar(env, user.id, parseAvatar(await readJson(request, MAX_AVATAR_REQUEST_BYTES)), nowMs);
+      return json({ avatar_url: avatarUrlOf(url.origin, { ...user, avatar_choice: "custom", avatar_version: nowMs }) });
+    }
+
+    case "DELETE /v1/me/avatar": {
+      const user = await signedIn(request, env, nowMs);
+      await deleteAvatar(env, user.id, nowMs);
+      return json({ ok: true });
+    }
+
     case "POST /v1/usage": {
       const user = await signedIn(request, env, nowMs);
       await limit(env.WRITE_LIMITER, `user:${user.id}`);
@@ -139,11 +158,21 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     }
   }
 
+  // Uploaded pictures: their URL carries the upload's version, so a response never goes stale.
+  const avatarId = AVATAR_PATH.exec(url.pathname)?.[1];
+  if (avatarId && request.method === "GET") {
+    const avatar = await readAvatar(env, Number(avatarId));
+    if (!avatar) throw new HttpError(404, "not_found", "No uploaded picture for that account.");
+    return new Response(avatar.bytes, {
+      headers: { "content-type": avatar.type, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" },
+    });
+  }
+
   const login = PROFILE_PATH.exec(url.pathname)?.[1];
   if (login && request.method === "GET") {
     const cacheUrl = `${url.origin}/v1/users/${login.toLowerCase()}?day=${utcDay(nowMs)}`;
     return cachedPublic(request, env, ctx, cacheUrl, PUBLIC_TTL_S, async () => {
-      const found = await profile(env, login, nowMs);
+      const found = await profile(env, url.origin, login, nowMs);
       if (!found) throw new HttpError(404, "not_found", "No public profile with that login.");
       return json(found);
     });
@@ -180,6 +209,7 @@ export default {
     ctx.waitUntil(cleanUp(env, Date.now()));
   },
 } satisfies ExportedHandler<Env>;
+
 
 
 

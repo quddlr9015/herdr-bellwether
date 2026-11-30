@@ -1,4 +1,5 @@
 import { DAY_MS, type PeriodKind, dayStartMs, periodOf, utcDay } from "./dates";
+import { avatarUrlOf } from "./avatars";
 import type { Env } from "./env";
 import type { Family } from "./pricing";
 
@@ -27,6 +28,8 @@ interface TotalsRow extends Totals {
   login: string;
   /** Set only for accounts that chose to show their flag (and share their country). */
   flag: string | null;
+  avatar_choice: string;
+  avatar_version: number;
   avatar_url: string | null;
   previous_rank: number | null;
 }
@@ -39,7 +42,7 @@ function previousPeriod(kind: PeriodKind, day: string) {
   return periodOf(kind, utcDay(start - DAY_MS));
 }
 
-export async function leaderboard(env: Env, kind: PeriodKind, metric: Metric, day: string, board: Board = "all") {
+export async function leaderboard(env: Env, origin: string, kind: PeriodKind, metric: Metric, day: string, board: Board = "all") {
   const period = periodOf(kind, day);
   const previous = previousPeriod(kind, day);
   const column = METRICS[metric];
@@ -50,7 +53,7 @@ export async function leaderboard(env: Env, kind: PeriodKind, metric: Metric, da
          FROM period_totals t JOIN users u ON u.id = t.user_id
          WHERE t.period = ?2 AND ${PUBLIC} AND t.${column} > 0)
        SELECT t.user_id, u.login, u.avatar_url, t.tokens, t.cost_micros, t.commits, before.place AS previous_rank,
-         CASE WHEN u.show_flag = 1 AND u.share_country = 1 THEN u.country END AS flag
+         CASE WHEN u.show_flag = 1 AND u.share_country = 1 THEN u.country END AS flag, u.avatar_choice, u.avatar_version
        FROM period_totals t JOIN users u ON u.id = t.user_id LEFT JOIN before ON before.user_id = t.user_id
        WHERE t.period = ?1 AND ${PUBLIC} AND t.${column} > 0
        ORDER BY t.${column} DESC, t.user_id ASC LIMIT ${TOP}`,
@@ -70,7 +73,7 @@ export async function leaderboard(env: Env, kind: PeriodKind, metric: Metric, da
       rank: index + 1,
       previous_rank: row.previous_rank,
       login: row.login,
-      avatar_url: row.avatar_url,
+      avatar_url: avatarUrlOf(origin, { id: row.user_id, ...row }),
       country: row.flag,
       ...present(row),
     })),
@@ -162,10 +165,11 @@ export async function standing(env: Env, userId: number, kind: PeriodKind, metri
 }
 
 /** A public account's last 30 days and its week and month totals, or null when it is not public. */
-export async function profile(env: Env, login: string, nowMs: number) {
+export async function profile(env: Env, origin: string, login: string, nowMs: number) {
   const user = await env.DB.prepare(
-    `SELECT u.id, u.login, u.avatar_url, u.created_at FROM users u WHERE u.login = ?1 COLLATE NOCASE AND ${PUBLIC}`,
-  ).bind(login).first<{ id: number; login: string; avatar_url: string | null; created_at: number }>();
+    `SELECT u.id, u.login, u.avatar_url, u.avatar_choice, u.avatar_version, u.created_at FROM users u
+     WHERE u.login = ?1 COLLATE NOCASE AND ${PUBLIC}`,
+  ).bind(login).first<{ id: number; login: string; avatar_url: string | null; avatar_choice: string; avatar_version: number; created_at: number }>();
   if (!user) return null;
   const today = utcDay(nowMs);
   const from = utcDay(nowMs - (PROFILE_DAYS - 1) * DAY_MS);
@@ -183,13 +187,14 @@ export async function profile(env: Env, login: string, nowMs: number) {
   });
   return {
     login: user.login,
-    avatar_url: user.avatar_url,
+    avatar_url: avatarUrlOf(origin, user),
     joined: new Date(user.created_at).toISOString().slice(0, 10),
     week: present(byPeriod.get(week) ?? empty),
     month: present(byPeriod.get(month) ?? empty),
     days,
   };
 }
+
 
 
 
