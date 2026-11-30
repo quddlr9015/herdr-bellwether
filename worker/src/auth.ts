@@ -15,6 +15,8 @@ export interface SessionUser {
   avatar_url: string | null;
   listed: boolean;
   share_commits: boolean;
+  share_country: boolean;
+  country: string | null;
   tokenHash: string;
 }
 
@@ -128,9 +130,9 @@ export async function requireUser(request: Request, env: Env, nowMs: number): Pr
   if (!match?.[1]) throw new HttpError(401, "unauthorized");
   const tokenHash = await sha256Hex(match[1]);
   const row = await env.DB.prepare(
-    `SELECT s.expires_at, u.id, u.login, u.avatar_url, u.listed, u.share_commits FROM sessions s JOIN users u ON u.id = s.user_id
+    `SELECT s.expires_at, u.id, u.login, u.avatar_url, u.listed, u.share_commits, u.share_country, u.country FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ?1`,
-  ).bind(tokenHash).first<{ expires_at: number; id: number; login: string; avatar_url: string | null; listed: number; share_commits: number }>();
+  ).bind(tokenHash).first<{ expires_at: number; id: number; login: string; avatar_url: string | null; listed: number; share_commits: number; share_country: number; country: string | null }>();
   if (!row || row.expires_at <= nowMs) throw new HttpError(401, "unauthorized");
   if (row.expires_at - nowMs < RENEW_WITHIN_DAYS * DAY_MS) {
     await env.DB.prepare("UPDATE sessions SET expires_at = ?2 WHERE token_hash = ?1")
@@ -142,20 +144,30 @@ export async function requireUser(request: Request, env: Env, nowMs: number): Pr
     avatar_url: row.avatar_url,
     listed: row.listed === 1,
     share_commits: row.share_commits === 1,
+    share_country: row.share_country === 1,
+    country: row.country,
     tokenHash,
   };
 }
 
 /** Applies the owner's settings. Turning commit sharing off forgets the commits already sent. */
 export async function updateSettings(env: Env, user: SessionUser, body: unknown, nowMs: number) {
-  const { listed, share_commits: shareCommits } = (body ?? {}) as { listed?: unknown; share_commits?: unknown };
-  if ((listed !== undefined && typeof listed !== "boolean") || (shareCommits !== undefined && typeof shareCommits !== "boolean")) {
-    throw new HttpError(400, "bad_settings", "listed and share_commits must be booleans.");
+  const { listed, share_commits: shareCommits, share_country: shareCountry } =
+    (body ?? {}) as { listed?: unknown; share_commits?: unknown; share_country?: unknown };
+  if ([listed, shareCommits, shareCountry].some((value) => value !== undefined && typeof value !== "boolean")) {
+    throw new HttpError(400, "bad_settings", "listed, share_commits and share_country must be booleans.");
   }
-  const next = { listed: listed ?? user.listed, share_commits: shareCommits ?? user.share_commits };
+  const next = {
+    listed: (listed as boolean | undefined) ?? user.listed,
+    share_commits: (shareCommits as boolean | undefined) ?? user.share_commits,
+    share_country: (shareCountry as boolean | undefined) ?? user.share_country,
+  };
   const statements = [
-    env.DB.prepare("UPDATE users SET listed = ?2, share_commits = ?3, updated_at = ?4 WHERE id = ?1")
-      .bind(user.id, next.listed ? 1 : 0, next.share_commits ? 1 : 0, nowMs),
+    // Turning country sharing off also forgets the country; the next upload records it again once it is back on.
+    env.DB.prepare(
+      `UPDATE users SET listed = ?2, share_commits = ?3, share_country = ?4,
+         country = CASE WHEN ?4 = 1 THEN country ELSE NULL END, updated_at = ?5 WHERE id = ?1`,
+    ).bind(user.id, next.listed ? 1 : 0, next.share_commits ? 1 : 0, next.share_country ? 1 : 0, nowMs),
   ];
   if (!next.share_commits) {
     statements.push(
@@ -175,3 +187,5 @@ export async function endSession(env: Env, user: SessionUser): Promise<void> {
 export async function deleteAccount(env: Env, user: SessionUser): Promise<void> {
   await env.DB.prepare("DELETE FROM users WHERE id = ?1").bind(user.id).run();
 }
+
+

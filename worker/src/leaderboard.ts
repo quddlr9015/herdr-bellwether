@@ -73,6 +73,54 @@ export async function leaderboard(env: Env, kind: PeriodKind, metric: Metric, da
   };
 }
 
+/** A country appears only once this many public accounts in it have usage in the period. */
+export const MIN_COUNTRY_MEMBERS = 3;
+
+interface CountryRow {
+  country: string;
+  members: number;
+  tokens: number;
+  cost_micros: number;
+  claude_tokens: number;
+  claude_cost_micros: number;
+  codex_tokens: number;
+  codex_cost_micros: number;
+}
+
+/**
+ * Usage summed per country over its public members, with the Claude/Codex split. Countries with
+ * fewer than MIN_COUNTRY_MEMBERS members are left out, so no total is one person's.
+ */
+export async function countries(env: Env, kind: PeriodKind, day: string) {
+  const period = periodOf(kind, day);
+  const { results } = await env.DB.prepare(
+    `SELECT u.country, COUNT(*) AS members, SUM(t.tokens) AS tokens, SUM(t.cost_micros) AS cost_micros,
+       COALESCE(SUM(c.tokens), 0) AS claude_tokens, COALESCE(SUM(c.cost_micros), 0) AS claude_cost_micros,
+       COALESCE(SUM(x.tokens), 0) AS codex_tokens, COALESCE(SUM(x.cost_micros), 0) AS codex_cost_micros
+     FROM period_totals t JOIN users u ON u.id = t.user_id
+     LEFT JOIN period_totals c ON c.period = ?2 AND c.user_id = t.user_id
+     LEFT JOIN period_totals x ON x.period = ?3 AND x.user_id = t.user_id
+     WHERE t.period = ?1 AND ${PUBLIC} AND u.share_country = 1 AND u.country IS NOT NULL AND t.tokens > 0
+     GROUP BY u.country HAVING COUNT(*) >= ?4
+     ORDER BY tokens DESC, u.country ASC`,
+  ).bind(period.key, `claude:${period.key}`, `codex:${period.key}`, MIN_COUNTRY_MEMBERS).all<CountryRow>();
+  return {
+    period,
+    min_members: MIN_COUNTRY_MEMBERS,
+    countries: results.map((row, index) => ({
+      rank: index + 1,
+      country: row.country,
+      members: row.members,
+      tokens: row.tokens,
+      cost_usd: row.cost_micros / 1e6,
+      families: {
+        claude: { tokens: row.claude_tokens, cost_usd: row.claude_cost_micros / 1e6 },
+        codex: { tokens: row.codex_tokens, cost_usd: row.codex_cost_micros / 1e6 },
+      },
+    })),
+  };
+}
+
 /** The signed-in user's totals and rank. Rank is null when the user has nothing in this metric. */
 export async function standing(env: Env, userId: number, kind: PeriodKind, metric: Metric, day: string, board: Board = "all") {
   const period = periodOf(kind, day);
@@ -122,3 +170,4 @@ export async function profile(env: Env, login: string, nowMs: number) {
     days,
   };
 }
+

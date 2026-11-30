@@ -2,9 +2,9 @@ import { deleteAccount, endSession, pollDeviceFlow, requireUser, startDeviceFlow
 import { DAY_MS, dayStartMs, type PeriodKind, utcDay } from "./dates";
 import type { Env, RateLimiter } from "./env";
 import { HttpError, errorResponse, json, readJson } from "./http";
-import { type Board, METRICS, type Metric, leaderboard, profile, standing } from "./leaderboard";
+import { type Board, METRICS, type Metric, countries, leaderboard, profile, standing } from "./leaderboard";
 import { FAMILIES, PRICING, PRICING_VERSION } from "./pricing";
-import { saveUpload } from "./usage";
+import { countryOf, saveUpload } from "./usage";
 import { parseUpload } from "./validate";
 
 const MAX_UPLOAD_BYTES = 512 * 1024;
@@ -13,7 +13,7 @@ const PRICING_TTL_S = 60 * 60;
 const HISTORY_DAYS = 400;
 const PERIOD_KINDS: readonly PeriodKind[] = ["day", "week", "month"];
 const PROFILE_PATH = /^\/v1\/users\/([A-Za-z0-9-]{1,39})$/;
-const KNOWN_PATHS = ["/v1/health", "/v1/pricing", "/v1/leaderboard", "/v1/auth/device", "/v1/auth/token", "/v1/auth/logout", "/v1/me", "/v1/usage"];
+const KNOWN_PATHS = ["/v1/health", "/v1/pricing", "/v1/leaderboard", "/v1/countries", "/v1/auth/device", "/v1/auth/token", "/v1/auth/logout", "/v1/me", "/v1/usage"];
 
 async function limit(limiter: RateLimiter, key: string): Promise<void> {
   const { success } = await limiter.limit({ key });
@@ -79,6 +79,13 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         json({ ...(await leaderboard(env, kind, metric, day, board)), generated_at: new Date(nowMs).toISOString() }));
     }
 
+    case "GET /v1/countries": {
+      const { kind, day } = rankingQuery(url, nowMs);
+      const cacheUrl = `${url.origin}/v1/countries?period=${kind}&date=${day}`;
+      return cachedPublic(request, env, ctx, cacheUrl, PUBLIC_TTL_S, async () =>
+        json({ ...(await countries(env, kind, day)), generated_at: new Date(nowMs).toISOString() }));
+    }
+
     case "POST /v1/auth/device": {
       await limit(env.AUTH_LIMITER, clientIp(request));
       return json(await startDeviceFlow(env));
@@ -103,8 +110,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const { kind, metric, day, board } = rankingQuery(url, nowMs);
       const mine = await standing(env, user.id, kind, metric, day, board);
       return json({
-        user: { login: user.login, avatar_url: user.avatar_url },
-        settings: { listed: user.listed, share_commits: user.share_commits },
+        user: { login: user.login, avatar_url: user.avatar_url, country: user.country },
+        settings: { listed: user.listed, share_commits: user.share_commits, share_country: user.share_country },
         ...mine,
       });
     }
@@ -125,7 +132,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const user = await signedIn(request, env, nowMs);
       await limit(env.WRITE_LIMITER, `user:${user.id}`);
       const upload = parseUpload(await readJson(request, MAX_UPLOAD_BYTES), nowMs);
-      return json({ ok: true, ...(await saveUpload(env, user.id, user.share_commits, upload, nowMs)) });
+      return json({ ok: true, ...(await saveUpload(env, user.id, user.share_commits, upload, nowMs, countryOf(request.cf))) });
     }
   }
 
@@ -170,3 +177,5 @@ export default {
     ctx.waitUntil(cleanUp(env, Date.now()));
   },
 } satisfies ExportedHandler<Env>;
+
+

@@ -3,7 +3,7 @@ import { periodOf, periodsTouching } from "../src/dates";
 import { HttpError } from "../src/http";
 import { type UsageRow, costMicros, normalizeModel, totalTokens } from "../src/pricing";
 import pricing from "../src/pricing.json";
-import { familyTotals } from "../src/usage";
+import { countryOf, familyTotals } from "../src/usage";
 import { parseUpload } from "../src/validate";
 
 const MILLION = 1_000_000;
@@ -110,5 +110,16 @@ describe("families", () => {
   it("leaves out a family with no usage that day", () => {
     const totals = familyTotals({ day: "2026-11-20", rows: [row({ provider: "codex", model: "gpt-6.1-sol", input: 10 })], commits: [] });
     expect(totals.map(([, family]) => family)).toEqual(["codex"]);
+  });
+});
+
+
+describe("countryOf", () => {
+  it("keeps two-letter country codes and drops unknown and Tor", () => {
+    expect(countryOf({ country: "KR" })).toBe("KR");
+    expect(countryOf({ country: "XX" })).toBeNull();
+    expect(countryOf({ country: "T1" })).toBeNull();
+    expect(countryOf({ country: "kr" })).toBeNull();
+    expect(countryOf(undefined)).toBeNull();
   });
 });

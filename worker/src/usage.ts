@@ -4,6 +4,16 @@ import type { Env } from "./env";
 import { FAMILIES, costMicros, modelFamily, totalTokens } from "./pricing";
 import type { Upload, UploadDay } from "./validate";
 
+/**
+ * The ISO 3166-1 alpha-2 country Cloudflare reports for a request, or null when it is unknown
+ * (`XX`) or the request came through Tor (`T1`).
+ */
+export function countryOf(cf: object | undefined): string | null {
+  const country = (cf as { country?: unknown } | undefined)?.country;
+  if (typeof country !== "string" || !/^[A-Z]{2}$/.test(country) || country === "XX") return null;
+  return country;
+}
+
 /** A day's tokens and cost per model family, families with no usage left out. */
 export function familyTotals({ day, rows }: UploadDay) {
   const byFamily = new Map<string, { tokens: number; cost: number }>();
@@ -22,7 +32,7 @@ export function familyTotals({ day, rows }: UploadDay) {
  * Stores one machine's day totals and refreshes the user's day/week/month totals,
  * all in one D1 batch (a single transaction). Uploading the same data again changes nothing.
  */
-export async function saveUpload(env: Env, userId: number, shareCommits: boolean, upload: Upload, nowMs: number) {
+export async function saveUpload(env: Env, userId: number, shareCommits: boolean, upload: Upload, nowMs: number, country: string | null) {
   const dayTotals = upload.days.map(({ day, rows }) => {
     const tokens = rows.reduce((sum, row) => sum + totalTokens(row), 0);
     const cost = Math.round(rows.reduce((sum, row) => sum + costMicros(row, day), 0));
@@ -43,6 +53,8 @@ export async function saveUpload(env: Env, userId: number, shareCommits: boolean
   const familyDays = upload.days.flatMap(familyTotals);
 
   await env.DB.batch([
+    // The latest upload's country, for accounts that share it; an unknown country keeps the last known one.
+    env.DB.prepare("UPDATE users SET country = ?2 WHERE id = ?1 AND share_country = 1 AND ?2 IS NOT NULL").bind(userId, country),
     env.DB.prepare(
       `INSERT INTO device_days (user_id, device_id, day, tokens, cost_micros, updated_at)
        SELECT ?1, ?2, d.value ->> '$[0]', d.value ->> '$[1]', d.value ->> '$[2]', ?3 FROM json_each(?4) AS d WHERE true
@@ -92,3 +104,4 @@ export async function saveUpload(env: Env, userId: number, shareCommits: boolean
 
   return { days: dayTotals.length, commits: marks.length, periods: periods.length };
 }
+

@@ -55,7 +55,7 @@ Nothing leaves your machine until you sign in, apart from downloading the price 
 - the first 16 hex characters of each commit id you authored in the last 40 days, unless you turn commit sharing off (the server stores only a keyed hash of them, so a commit seen on two machines counts once);
 - a random id for the machine, so two machines add up instead of overwriting each other.
 
-Prompts, code, file names, repository names and paths are never sent. The leaderboard and your profile show your GitHub login, avatar and totals; turn **Show me on the leaderboard** off to keep them private (an open profile can stay cached for up to a minute). GitHub sign-in asks for no permissions (public profile only), and the server never stores the GitHub token. **Delete my data** removes your account and everything uploaded for it.
+Prompts, code, file names, repository names and paths are never sent. The server also records the country Cloudflare reports for your latest upload; it is used only in per-country totals, which list a country once at least 3 public accounts in it have usage in the period, and never shown for one account. The leaderboard and your profile show your GitHub login, avatar and totals; turn **Show me on the leaderboard** off to keep them private (an open profile can stay cached for up to a minute). GitHub sign-in asks for no permissions (public profile only), and the server never stores the GitHub token. **Delete my data** removes your account and everything uploaded for it.
 
 ## How it counts
 
@@ -74,10 +74,11 @@ The scanner (`mods/bellwether/helpers`) records each request once in a local led
 | Endpoint | Purpose |
 |---|---|
 | `GET /v1/leaderboard?period=day\|week\|month&metric=cost\|tokens\|commits[&date=YYYY-MM-DD]` | Top 100 with each entry's rank in the previous period, cached at the edge for 60 s |
+| `GET /v1/countries?period=day\|week\|month[&date=YYYY-MM-DD]` | Usage summed per country over its public members with the Claude/Codex split; countries with fewer than 3 members are left out. Cached for 60 s |
 | `GET /v1/users/:login` | A listed user's last 30 days and week and month totals, cached for 60 s |
 | `GET /v1/pricing` | The price table the server ranks with, cached for an hour |
 | `GET /v1/me?period=&metric=[&date=]` | Your totals, rank and settings |
-| `PATCH /v1/me` | `{ "listed": bool, "share_commits": bool }` |
+| `PATCH /v1/me` | `{ "listed": bool, "share_commits": bool, "share_country": bool }`; turning `share_country` off also forgets the stored country |
 | `POST /v1/usage` | Upload day totals |
 | `POST /v1/auth/device`, `POST /v1/auth/token` | GitHub device flow |
 | `POST /v1/auth/logout`, `DELETE /v1/me` | End the session, delete the account |
@@ -102,3 +103,4 @@ npm run deploy
 ## License
 
 MIT. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
