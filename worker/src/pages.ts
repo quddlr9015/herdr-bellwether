@@ -14,6 +14,10 @@ export const DOWNLOADS = {
   win: "-win.exe",
   "win-x64": "-win-x64.exe",
   "win-arm64": "-win-arm64.exe",
+  "linux-x64": "-linux-x86_64.AppImage",
+  "linux-arm64": "-linux-arm64.AppImage",
+  "deb-x64": "-linux-amd64.deb",
+  "deb-arm64": "-linux-arm64.deb",
 } as const;
 export type DownloadTarget = keyof typeof DOWNLOADS;
 
@@ -84,6 +88,10 @@ const DETECT_SCRIPT = `
 const button = document.getElementById('primary');
 const ua = navigator.userAgent;
 if (/Windows/i.test(ua)) { button.href = '/download/win'; button.querySelector('span').textContent = 'Download for Windows'; }
+else if (/Linux/i.test(ua) && !/Android/i.test(ua)) {
+  button.href = /aarch64|arm64/i.test(ua) ? '/download/linux-arm64' : '/download/linux-x64';
+  button.querySelector('span').textContent = 'Download for Linux';
+}
 else if (!/Mac/i.test(ua)) { button.href = '#downloads'; button.querySelector('span').textContent = 'See all downloads'; }
 `;
 
@@ -93,7 +101,7 @@ export async function homePage(): Promise<Response> {
   const link = (target: DownloadTarget, title: string, detail: string) =>
     `<a class="dl" href="/download/${target}"><b>${title}</b><span>${detail}</span></a>`;
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>League of Tokens: AI coding token leaderboard for Mac and Windows</title>
+<title>League of Tokens: AI coding token leaderboard for Mac, Windows and Linux</title>
 <meta name="description" content="Token usage, cost and leaderboards for every AI you code with, by person and by country, in your menu bar.">
 <link rel="icon" href="${MASCOT_URL}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -106,7 +114,7 @@ export async function homePage(): Promise<Response> {
 <h1>Climb the league of AI coders</h1>
 <p class="lead">Token usage, cost and leaderboards for every AI you code with, by person and by country. It sits in your menu bar and reads Claude Code, Codex, OpenCode, Gemini CLI and Qwen Code logs.</p>
 <a id="primary" class="primary" href="/download/mac-arm64"><span>Download for Mac</span></a>
-<div class="meta">${version}Free · <a href="#downloads">Intel Mac, Windows and other downloads</a></div>
+<div class="meta">${version}Free · <a href="#downloads">Intel Mac, Windows, Linux and other downloads</a></div>
 </div><img class="shot" src="${COVER_URL}" alt="League of Tokens usage panel and country leaderboard"></div>
 <section id="downloads"><h2>Downloads</h2><div class="grid">
 ${link("mac-arm64", "Mac with Apple silicon", "M1 and newer · DMG")}
@@ -114,8 +122,13 @@ ${link("mac-x64", "Mac with Intel", "DMG")}
 ${link("win", "Windows", "x64 and ARM in one installer")}
 ${link("win-x64", "Windows x64", "Smaller installer")}
 ${link("win-arm64", "Windows on ARM", "Smaller installer")}
+${link("linux-x64", "Linux x64", "AppImage")}
+${link("linux-arm64", "Linux ARM", "AppImage")}
+${link("deb-x64", "Debian and Ubuntu x64", ".deb package")}
+${link("deb-arm64", "Debian and Ubuntu ARM", ".deb package")}
 </div>
 <p class="note">The Mac apps are signed and notarized by Apple. The Windows installer is not code-signed yet, so Windows asks once before the first run: choose More info, then Run anyway.</p>
+<p class="note">On Linux, make the AppImage executable (chmod +x) and run it. The tray icon needs a desktop with a system tray; on GNOME that is the AppIndicator extension, which Ubuntu includes.</p>
 <p class="note">Already in an editor? Get League of Tokens for <a href="https://github.com/quddlr9015/ai-token-ranking">Orca</a> or <a href="https://github.com/quddlr9015/herdr-bellwether">Herdr</a>. All three share one account and one leaderboard.</p>
 </section>
 <footer><span>© 2026 Kohana</span><a href="/privacy">Privacy policy</a><a href="mailto:kohana.manage@gmail.com">kohana.manage@gmail.com</a><a href="${RELEASES_URL}">Release notes</a></footer>
@@ -126,7 +139,7 @@ ${link("win-arm64", "Windows on ARM", "Smaller installer")}
 
 export const privacyPage = () => page("League of Tokens privacy policy", `
 <h1>Privacy policy</h1>
-<p>League of Tokens (the macOS and Windows app, the Orca plugin, the Herdr mod and this server) collects only what the leaderboards need.</p>
+<p>League of Tokens (the macOS, Windows and Linux app, the Orca plugin, the Herdr mod and this server) collects only what the leaderboards need.</p>
 <h2>What is collected</h2>
 <ul>
 <li>After you sign in, every 10 minutes: token counts per AI model and UTC day, a keyed hash of the ids of commits you authored (unless you turn commit sharing off), and a random id for each machine. Prompts, code, file names, repository names and paths are never sent.</li>
