@@ -4,11 +4,12 @@ import { deleteAccount, endSession, parseProvider, pollDeviceFlow, providersOf, 
 import { DAY_MS, dayStartMs, type PeriodKind, utcDay } from "./dates";
 import type { Env, RateLimiter } from "./env";
 import { HttpError, errorResponse, json, readJson } from "./http";
-import { type Board, METRICS, type Metric, countries, leaderboard, profile, standing } from "./leaderboard";
+import { type Board, METRICS, type Metric, countries, leaderboard, leagueBoard, profile, standing } from "./leaderboard";
 import { FAMILIES, PRICING, PRICING_VERSION, PROVIDERS } from "./pricing";
 import { countryOf, saveUpload } from "./usage";
 import { parseUpload } from "./validate";
-import { DOWNLOADS, type DownloadTarget, downloadRedirect, homePage, privacyPage } from "./pages";
+import { DOWNLOADS, type DownloadTarget, downloadRedirect, homePage, joinPage, privacyPage } from "./pages";
+import { createLeague, joinLeague, leaveLeague, myLeagues, parseInviteCode, parseLeagueName, requireMember } from "./leagues";
 
 const MAX_UPLOAD_BYTES = 512 * 1024;
 const PUBLIC_TTL_S = 60;
@@ -19,8 +20,14 @@ const PROFILE_PATH = /^\/v1\/users\/([A-Za-z0-9-]{1,39})$/;
 const AVATAR_PATH = /^\/v1\/avatars\/(\d{1,15})$/;
 const DOWNLOAD_PATH = /^\/download\/([a-z0-9-]{1,20})$/;
 const IDENTITY_PATH = /^\/v1\/me\/identities\/(github|google)\/([A-Za-z0-9_-]{1,64})$/;
+const LEAGUE_PATH = /^\/v1\/leagues\/(\d{1,15})$/;
+const LEAGUE_BOARD_PATH = /^\/v1\/leagues\/(\d{1,15})\/board$/;
+const JOIN_PATH = /^\/join\/([A-Za-z0-9-]{1,20})$/;
 const MAX_AVATAR_REQUEST_BYTES = 100 * 1024;
-const KNOWN_PATHS = ["/v1/health", "/v1/pricing", "/v1/leaderboard", "/v1/countries", "/v1/auth/device", "/v1/auth/token", "/v1/auth/logout", "/v1/me", "/v1/me/avatar", "/v1/me/merge", "/v1/usage"];
+const KNOWN_PATHS = [
+  "/v1/health", "/v1/pricing", "/v1/leaderboard", "/v1/countries", "/v1/auth/device", "/v1/auth/token", "/v1/auth/logout",
+  "/v1/me", "/v1/me/avatar", "/v1/me/merge", "/v1/usage", "/v1/leagues", "/v1/leagues/join",
+];
 
 async function limit(limiter: RateLimiter, key: string): Promise<void> {
   const { success } = await limiter.limit({ key });
@@ -193,7 +200,45 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const upload = parseUpload(await readJson(request, MAX_UPLOAD_BYTES), nowMs);
       return json({ ok: true, ...(await saveUpload(env, user.id, user.share_commits, upload, nowMs, countryOf(request.cf))) });
     }
+
+    case "GET /v1/leagues": {
+      const user = await signedIn(request, env, nowMs);
+      return json({ leagues: await myLeagues(env, user.id) });
+    }
+
+    case "POST /v1/leagues": {
+      const user = await signedIn(request, env, nowMs);
+      await limit(env.WRITE_LIMITER, `user:${user.id}`);
+      const name = parseLeagueName((await readJson(request, 1024) as { name?: unknown } | null)?.name);
+      return json({ league: await createLeague(env, user.id, name, nowMs) });
+    }
+
+    case "POST /v1/leagues/join": {
+      const user = await signedIn(request, env, nowMs);
+      // The sign-in limit, so invite codes cannot be guessed quickly.
+      await limit(env.AUTH_LIMITER, `join:${user.id}`);
+      const code = parseInviteCode((await readJson(request, 1024) as { code?: unknown } | null)?.code);
+      return json({ league: await joinLeague(env, user.id, code, nowMs) });
+    }
   }
+
+  const leagueId = LEAGUE_PATH.exec(url.pathname)?.[1];
+  if (leagueId && request.method === "DELETE") {
+    const user = await signedIn(request, env, nowMs);
+    await leaveLeague(env, user.id, Number(leagueId));
+    return json({ ok: true });
+  }
+
+  const boardLeagueId = LEAGUE_BOARD_PATH.exec(url.pathname)?.[1];
+  if (boardLeagueId && request.method === "GET") {
+    const user = await signedIn(request, env, nowMs);
+    await requireMember(env, user.id, Number(boardLeagueId));
+    const { kind, metric, day, board } = rankingQuery(url, nowMs);
+    return json(await leagueBoard(env, url.origin, Number(boardLeagueId), user.id, kind, metric, day, board));
+  }
+
+  const joinCode = JOIN_PATH.exec(url.pathname)?.[1];
+  if (joinCode && request.method === "GET") return joinPage(joinCode);
 
   const identity = IDENTITY_PATH.exec(url.pathname);
   if (identity && request.method === "DELETE") {

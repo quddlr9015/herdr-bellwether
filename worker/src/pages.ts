@@ -1,4 +1,6 @@
-/** The public pages: the download page (also the home page Google's sign-in screen links to) and the privacy policy. */
+/** The public pages: the download page (also the home page Google's sign-in screen links to), league invites and the privacy policy. */
+import { parseInviteCode } from "./leagues";
+
 const PAGE_STYLE = "body{font:16px/1.6 system-ui,sans-serif;max-width:680px;margin:48px auto;padding:0 20px;color:#1b1b1e}h1{font-size:28px}h2{font-size:19px;margin-top:28px}a{color:#17794c}";
 
 const APP_REPO = "quddlr9015/league-of-tokens";
@@ -149,7 +151,29 @@ export const privacyPage = () => page("League of Tokens privacy policy", `
 </ul>
 <h2>What is public</h2>
 <p>Unless you turn off <em>Show me on the leaderboard</em>, your username, picture and totals appear on public leaderboards. Your country's flag appears beside your name only if you turn on <em>Show my flag</em>. Country totals list a country only once at least 3 public accounts in it have usage.</p>
+<p>If you join a league, its members see your username, picture and totals on the league's board, even with <em>Show me on the leaderboard</em> off. Leaving the league removes you from it.</p>
 <h2>Keeping and deleting data</h2>
 <p>Usage is kept for 400 days. <em>Delete my data</em> in the app, the plugin or the mod removes your account and everything uploaded for it. Data is not sold or shared with anyone, and it is not used for advertising.</p>
 <h2>Contact</h2>
 <p>kohana.manage@gmail.com</p>`);
+
+/** Where an invite link lands: the code, and how to join with it from the app, the Orca plugin or the Herdr mod. */
+export function joinPage(raw: string): Response {
+  let code: string;
+  try {
+    code = parseInviteCode(raw);
+  } catch {
+    return page("League of Tokens invite", "<h1>This invite link is not valid</h1><p>Ask for the link again, or <a href=\"/\">get League of Tokens</a>.</p>");
+  }
+  const shown = code.slice(0, 4) + "-" + code.slice(4);
+  return page(`Join a league on League of Tokens`, `
+<p><img src="${MASCOT_URL}" alt="" width="72" height="72" style="border-radius:16px"></p>
+<h1>You're invited to a league</h1>
+<p>League of Tokens ranks AI coding token usage. A league is a private board for the people in it.</p>
+<p style="font:700 34px/1.2 ui-monospace,Menlo,monospace;letter-spacing:3px;margin:24px 0">${shown}</p>
+<ol>
+<li><a href="/#downloads">Get League of Tokens</a> for Mac, Windows or Linux, or for <a href="https://github.com/quddlr9015/ai-token-ranking">Orca</a>, and sign in.</li>
+<li>Open <b>Ranking</b>, choose <b>Leagues</b>, then <b>Join with a code</b>.</li>
+<li>Enter the code above, or paste this page's link.</li>
+</ol>`);
+}

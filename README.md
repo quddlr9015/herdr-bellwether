@@ -80,6 +80,12 @@ The scanner (`mods/bellwether/helpers`) records each request once in a local led
 | `GET /v1/leaderboard?period=day\|week\|month&metric=cost\|tokens\|commits[&date=YYYY-MM-DD][&country=KR]` | Top 100 with each entry's rank in the previous period, cached at the edge for 60 s. `country` narrows the board to that country's people who show their flag, and `countries` lists every country with such people on the board |
 | `GET /v1/countries?period=day\|week\|month[&date=YYYY-MM-DD]` | Usage summed per country over its public members with the Claude/Codex split; countries with fewer than 3 members are left out. Cached for 60 s |
 | `GET /v1/users/:login` | A listed user's last 30 days and week and month totals, cached for 60 s |
+| `GET /v1/leagues` | The leagues you are in, with each one's invite code, member count and whether you made it |
+| `POST /v1/leagues` `{"name"}` | Makes a league with you as its owner and first member |
+| `POST /v1/leagues/join` `{"code"}` | Joins the league with that invite code (or invite link); at most 100 people per league and 20 leagues per account |
+| `DELETE /v1/leagues/:id` | Leaves the league; when its owner leaves, the league is deleted |
+| `GET /v1/leagues/:id/board?period=&metric=[&date=][&family=]` | The league's board for its members only, including members hidden from public boards, with your place as `mine` |
+| `GET /join/:code` | The page an invite link opens: the code and how to join |
 | `GET /v1/pricing` | The price table the server ranks with, cached for an hour |
 | `GET /v1/me?period=&metric=[&date=][&country=]` | Your totals, rank, settings, `login_source` and the sign-ins (`identities`) that open your account; with `country`, your rank on that country's board, null unless you show your flag there |
 | `PATCH /v1/me` | `{ "login": string, "listed": bool, "share_commits": bool, "share_country": bool, "show_flag": bool, "avatar": "github"\|"custom"\|"initials" }`; `login` is 3 to 39 letters, digits or hyphens and unique regardless of case (409 `login_taken`), turning `share_country` off also forgets the stored country, `show_flag` adds `country` to your leaderboard entries, and `avatar` picks the picture shown as `avatar_url` (`github` is the sign-in picture, GitHub's or else Google's; `custom` needs an uploaded picture, `initials` shows none) |

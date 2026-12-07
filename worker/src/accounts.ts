@@ -160,6 +160,10 @@ export async function mergeAccounts(env: Env, user: SessionUser, from: number, n
     env.DB.prepare("INSERT OR IGNORE INTO commit_marks (user_id, mark, day) SELECT ?1, mark, day FROM commit_marks WHERE user_id = ?2").bind(into, from),
     env.DB.prepare("UPDATE identities SET user_id = ?1 WHERE user_id = ?2").bind(into, from),
     env.DB.prepare("UPDATE sessions SET user_id = ?1 WHERE user_id = ?2").bind(into, from),
+    // Leagues: `from`'s memberships and the leagues it made move over.
+    env.DB.prepare("INSERT OR IGNORE INTO league_members (league_id, user_id, joined_at) SELECT league_id, ?1, joined_at FROM league_members WHERE user_id = ?2")
+      .bind(into, from),
+    env.DB.prepare("UPDATE leagues SET owner_id = ?1 WHERE owner_id = ?2").bind(into, from),
     // The rest of `from` (its rows above, its totals) goes with it.
     env.DB.prepare("DELETE FROM users WHERE id = ?1").bind(from),
     refreshAvatar(env, into, nowMs),

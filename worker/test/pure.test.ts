@@ -8,6 +8,7 @@ import { avatarUrlOf, parseAvatar } from "../src/avatars";
 import { parseUpload } from "../src/validate";
 import { checkLogin, loginSeed, mergeSource, mergeToken } from "../src/accounts";
 import { googleIdentity } from "../src/auth";
+import { newInviteCode, parseInviteCode, parseLeagueName } from "../src/leagues";
 import type { Env } from "../src/env";
 
 const MILLION = 1_000_000;
@@ -195,5 +196,24 @@ describe("accounts", () => {
     await expect(mergeSource(env, 6, token, 1_000)).rejects.toThrow(HttpError);
     await expect(mergeSource(env, 5, token, 3_000)).rejects.toThrow(HttpError);
     await expect(mergeSource(env, 5, token.replace("5.9", "5.8"), 1_000)).rejects.toThrow(HttpError);
+  });
+});
+
+describe("leagues", () => {
+  it("reads an invite code typed, dashed or pasted as its link", () => {
+    const code = newInviteCode();
+    expect(parseInviteCode(code)).toBe(code);
+    expect(parseInviteCode("abcd-efgh")).toBe("ABCDEFGH");
+    expect(parseInviteCode(" https://leagueoftokens.kohanacloud.com/join/ABCD-EFGH ")).toBe("ABCDEFGH");
+    expect(() => parseInviteCode("ABCD-EFG")).toThrow(HttpError);
+    expect(() => parseInviteCode("ABCD-EFG0")).toThrow(HttpError);
+    expect(() => parseInviteCode(42)).toThrow(HttpError);
+  });
+
+  it("tidies a league name and refuses empty, long or control-character names", () => {
+    expect(parseLeagueName("  Seoul   AI  crew ")).toBe("Seoul AI crew");
+    expect(() => parseLeagueName("   ")).toThrow(HttpError);
+    expect(() => parseLeagueName("x".repeat(41))).toThrow(HttpError);
+    expect(() => parseLeagueName("a\u0007b")).toThrow(HttpError);
   });
 });

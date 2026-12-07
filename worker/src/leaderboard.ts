@@ -42,6 +42,16 @@ interface TotalsRow extends Totals {
 
 const present = (row: Totals) => ({ cost_usd: row.cost_micros / 1e6, tokens: row.tokens, commits: row.commits });
 
+/** One board line: its place from the row's position, which the query orders. */
+const entryOf = (origin: string) => (row: TotalsRow, index: number) => ({
+  rank: index + 1,
+  previous_rank: row.previous_rank,
+  login: row.login,
+  avatar_url: avatarUrlOf(origin, { id: row.user_id, ...row }),
+  country: row.flag,
+  ...present(row),
+});
+
 /** The period of the same kind just before the one containing `day`. */
 function previousPeriod(kind: PeriodKind, day: string) {
   const start = dayStartMs(periodOf(kind, day).from) ?? 0;
@@ -88,14 +98,46 @@ export async function leaderboard(
     country,
     participants: (count?.results?.[0] as { participants: number } | undefined)?.participants ?? 0,
     countries: (flagged?.results ?? []) as CountryCount[],
-    entries: rows.map((row, index) => ({
-      rank: index + 1,
-      previous_rank: row.previous_rank,
-      login: row.login,
-      avatar_url: avatarUrlOf(origin, { id: row.user_id, ...row }),
-      country: row.flag,
-      ...present(row),
-    })),
+    entries: rows.map(entryOf(origin)),
+  };
+}
+
+/**
+ * A league's board: its members with usage in the period, all of them, since a league is no bigger than the top 100.
+ * Members show here even when they keep off the public boards, because joining a league shows you to its members.
+ * `mine` is the caller's totals and place, a place of null meaning no usage in this metric.
+ */
+export async function leagueBoard(
+  env: Env, origin: string, leagueId: number, userId: number, kind: PeriodKind, metric: Metric, day: string, board: Board = "all",
+) {
+  const period = periodOf(kind, day);
+  const previous = previousPeriod(kind, day);
+  const column = METRICS[metric];
+  const members = `u.hidden = 0 AND t.user_id IN (SELECT user_id FROM league_members WHERE league_id = ?3)`;
+  const [top, own] = await env.DB.batch<TotalsRow | Totals>([
+    env.DB.prepare(
+      `WITH before AS (
+         SELECT t.user_id, ROW_NUMBER() OVER (ORDER BY t.${column} DESC, t.user_id ASC) AS place
+         FROM period_totals t JOIN users u ON u.id = t.user_id
+         WHERE t.period = ?2 AND ${members} AND t.${column} > 0)
+       SELECT t.user_id, u.login, u.avatar_url, t.tokens, t.cost_micros, t.commits, before.place AS previous_rank,
+         CASE WHEN ${FLAGGED} THEN u.country END AS flag, u.avatar_choice, u.avatar_version
+       FROM period_totals t JOIN users u ON u.id = t.user_id LEFT JOIN before ON before.user_id = t.user_id
+       WHERE t.period = ?1 AND ${members} AND t.${column} > 0
+       ORDER BY t.${column} DESC, t.user_id ASC LIMIT ${TOP}`,
+    ).bind(keyOf(board, period.key), keyOf(board, previous.key), leagueId),
+    env.DB.prepare("SELECT tokens, cost_micros, commits FROM period_totals WHERE period = ?1 AND user_id = ?2").bind(keyOf(board, period.key), userId),
+  ]);
+  const rows = (top?.results ?? []) as TotalsRow[];
+  const place = rows.findIndex((row) => row.user_id === userId);
+  const totals = ((own?.results ?? [])[0] as Totals | undefined) ?? { tokens: 0, cost_micros: 0, commits: 0 };
+  return {
+    period,
+    metric,
+    family: board,
+    participants: rows.length,
+    entries: rows.map(entryOf(origin)),
+    mine: { rank: place === -1 ? null : place + 1, ...present(totals) },
   };
 }
 
