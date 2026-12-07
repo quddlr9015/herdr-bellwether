@@ -8,7 +8,7 @@ import { type Board, METRICS, type Metric, countries, leaderboard, profile, stan
 import { FAMILIES, PRICING, PRICING_VERSION, PROVIDERS } from "./pricing";
 import { countryOf, saveUpload } from "./usage";
 import { parseUpload } from "./validate";
-import { homePage, privacyPage } from "./pages";
+import { DOWNLOADS, type DownloadTarget, downloadRedirect, homePage, privacyPage } from "./pages";
 
 const MAX_UPLOAD_BYTES = 512 * 1024;
 const PUBLIC_TTL_S = 60;
@@ -17,6 +17,7 @@ const HISTORY_DAYS = 400;
 const PERIOD_KINDS: readonly PeriodKind[] = ["day", "week", "month"];
 const PROFILE_PATH = /^\/v1\/users\/([A-Za-z0-9-]{1,39})$/;
 const AVATAR_PATH = /^\/v1\/avatars\/(\d{1,15})$/;
+const DOWNLOAD_PATH = /^\/download\/([a-z0-9-]{1,20})$/;
 const IDENTITY_PATH = /^\/v1\/me\/identities\/(github|google)\/([A-Za-z0-9_-]{1,64})$/;
 const MAX_AVATAR_REQUEST_BYTES = 100 * 1024;
 const KNOWN_PATHS = ["/v1/health", "/v1/pricing", "/v1/leaderboard", "/v1/countries", "/v1/auth/device", "/v1/auth/token", "/v1/auth/logout", "/v1/me", "/v1/me/avatar", "/v1/me/merge", "/v1/usage"];
@@ -202,6 +203,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   }
 
   // Uploaded pictures: their URL carries the upload's version, so a response never goes stale.
+  const download = DOWNLOAD_PATH.exec(url.pathname)?.[1];
+  if (download && request.method === "GET" && download in DOWNLOADS) return downloadRedirect(download as DownloadTarget);
+
   const avatarId = AVATAR_PATH.exec(url.pathname)?.[1];
   if (avatarId && request.method === "GET") {
     const avatar = await readAvatar(env, Number(avatarId));

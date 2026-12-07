@@ -71,11 +71,12 @@ The scanner (`mods/bellwether/helpers`) records each request once in a local led
 
 ## Server
 
-`worker/` is a Cloudflare Worker with a D1 database, deployed at `https://herdr-rank-api.kohanacloud.com`.
+`worker/` is a Cloudflare Worker with a D1 database, deployed at `https://herdr-rank-api.kohanacloud.com`. The same Worker serves the download page at `https://leagueoftokens.kohanacloud.com`.
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /`, `GET /privacy` | The home page and privacy policy, linked from Google's sign-in screen |
+| `GET /`, `GET /privacy` | The download page and privacy policy, linked from Google's sign-in screen. The download page reads the desktop app's latest GitHub release, cached for 10 minutes |
+| `GET /download/mac-arm64|mac-x64|win|win-x64|win-arm64` | Redirects to that installer in the desktop app's latest GitHub release |
 | `GET /v1/leaderboard?period=day\|week\|month&metric=cost\|tokens\|commits[&date=YYYY-MM-DD][&country=KR]` | Top 100 with each entry's rank in the previous period, cached at the edge for 60 s. `country` narrows the board to that country's people who show their flag, and `countries` lists every country with such people on the board |
 | `GET /v1/countries?period=day\|week\|month[&date=YYYY-MM-DD]` | Usage summed per country over its public members with the Claude/Codex split; countries with fewer than 3 members are left out. Cached for 60 s |
 | `GET /v1/users/:login` | A listed user's last 30 days and week and month totals, cached for 60 s |
