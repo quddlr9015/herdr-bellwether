@@ -9,7 +9,7 @@ import { FAMILIES, PRICING, PRICING_VERSION, PROVIDERS } from "./pricing";
 import { countryOf, saveUpload } from "./usage";
 import { parseUpload } from "./validate";
 import { DOWNLOADS, type DownloadTarget, downloadRedirect, homePage, joinPage, privacyPage } from "./pages";
-import { createLeague, joinLeague, leaveLeague, myLeagues, parseInviteCode, parseLeagueName, requireMember } from "./leagues";
+import { createLeague, joinLeague, leaveLeague, myLeagues, parseInviteCode, parseLeagueName, renameLeague, requireMember } from "./leagues";
 
 const MAX_UPLOAD_BYTES = 512 * 1024;
 const PUBLIC_TTL_S = 60;
@@ -227,6 +227,12 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     const user = await signedIn(request, env, nowMs);
     await leaveLeague(env, user.id, Number(leagueId));
     return json({ ok: true });
+  }
+  if (leagueId && request.method === "PATCH") {
+    const user = await signedIn(request, env, nowMs);
+    await limit(env.WRITE_LIMITER, `user:${user.id}`);
+    const name = parseLeagueName((await readJson(request, 1024) as { name?: unknown } | null)?.name);
+    return json({ league: await renameLeague(env, user.id, Number(leagueId), name) });
   }
 
   const boardLeagueId = LEAGUE_BOARD_PATH.exec(url.pathname)?.[1];

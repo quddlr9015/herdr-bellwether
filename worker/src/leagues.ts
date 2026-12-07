@@ -108,3 +108,11 @@ export async function leaveLeague(env: Env, userId: number, leagueId: number) {
     env.DB.prepare("DELETE FROM league_members WHERE league_id = ?1 AND user_id = ?2").bind(leagueId, userId),
   ]);
 }
+
+/** Renames the league; only its owner can. */
+export async function renameLeague(env: Env, userId: number, leagueId: number, name: string) {
+  await requireMember(env, userId, leagueId);
+  const { meta } = await env.DB.prepare("UPDATE leagues SET name = ?3 WHERE id = ?1 AND owner_id = ?2").bind(leagueId, userId, name).run();
+  if (meta.changes === 0) throw new HttpError(403, "not_owner", "Only the league's owner can rename it.");
+  return (await leagueById(env, userId, leagueId))!;
+}

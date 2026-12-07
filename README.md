@@ -84,6 +84,7 @@ The scanner (`mods/bellwether/helpers`) records each request once in a local led
 | `POST /v1/leagues` `{"name"}` | Makes a league with you as its owner and first member |
 | `POST /v1/leagues/join` `{"code"}` | Joins the league with that invite code (or invite link); at most 100 people per league and 20 leagues per account |
 | `DELETE /v1/leagues/:id` | Leaves the league; when its owner leaves, the league is deleted |
+| `PATCH /v1/leagues/:id` `{"name"}` | Renames the league; only its owner can |
 | `GET /v1/leagues/:id/board?period=&metric=[&date=][&family=]` | The league's board for its members only, including members hidden from public boards, with your place as `mine` |
 | `GET /join/:code` | The page an invite link opens: the code and how to join |
 | `GET /v1/pricing` | The price table the server ranks with, cached for an hour |
