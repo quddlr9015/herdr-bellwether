@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // Herdr Token Rank only. Shares no bindings or secrets with other Kohana services.
+  // League of Tokens ranking server (formerly Herdr Token Rank). Shares no bindings or secrets with other Kohana services.
   "name": "herdr-token-rank-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",

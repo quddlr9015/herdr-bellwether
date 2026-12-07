@@ -25,7 +25,7 @@ function updateRow(s, t) {
     : button("tr-check-update", tr("Check for updates"), s.act.checkUpdate, t);
   return h_flex().gap(12).items_center()
     .child(v_flex().flex_1().min_w(0).gap(2)
-      .child(div().text_color(t.foreground).child(`Bellwether ${s.version}${s.herdrVersion ? `, Herdr ${s.herdrVersion}` : ""}`))
+      .child(div().text_color(t.foreground).child(`League of Tokens ${s.version}${s.herdrVersion ? `, Herdr ${s.herdrVersion}` : ""}`))
       .child(h_flex().gap(6).items_center()
         .child(div().text_size(11.5).truncate().text_color(u.error ? down(t) : t.muted).child(status))
         .when(Boolean(u.available && u.latest?.url), (e) => e.child(div().id("tr-release-notes").text_size(11.5).text_color(t.muted).cursor_pointer()

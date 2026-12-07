@@ -185,7 +185,7 @@ export default class TokenRank extends View {
     if (this.role !== "bar") return;
     const info = this.updateInfo ?? {};
     if (info.seen_version && info.seen_version !== VERSION) {
-      notify({ title: "Bellwether", body: tr("Updated to {version}.", { version: VERSION }), level: "success" });
+      notify({ title: "League of Tokens", body: tr("Updated to {version}.", { version: VERSION }), level: "success" });
     }
     if (info.seen_version !== VERSION) await this.saveUpdateInfo({ seen_version: VERSION });
     if (!force && info.checked_at && Date.now() - info.checked_at < CHECK_EVERY_MS) return;
@@ -195,7 +195,7 @@ export default class TokenRank extends View {
       const latest = await latestRelease();
       const fresh = compareVersions(latest.version, VERSION) > 0;
       if (fresh && this.updateInfo.notified !== latest.version) {
-        notify({ title: "Bellwether", body: tr("Version {version} is out. Settings → Update.", { version: latest.version }) });
+        notify({ title: "League of Tokens", body: tr("Version {version} is out. Settings → Update.", { version: latest.version }) });
         await this.saveUpdateInfo({ notified: latest.version });
       }
       await this.saveUpdateInfo({ checked_at: Date.now(), latest });
@@ -401,7 +401,7 @@ export default class TokenRank extends View {
         if (reply.status !== "ok") throw new Error(reply.status === "denied" ? tr("GitHub sign-in was cancelled.") : tr("The code expired. Try again."));
         this.signIn = null;
         await this.setAuth({ token: reply.token, login: reply.user.login, avatar_url: reply.user.avatar_url });
-        notify({ title: "Bellwether", body: tr("Signed in as {login}. Your totals upload every 10 minutes.", { login: reply.user.login }), level: "success" });
+        notify({ title: "League of Tokens", body: tr("Signed in as {login}. Your totals upload every 10 minutes.", { login: reply.user.login }), level: "success" });
         this.tab = "ranking";
         cx.notify();
         await this.sync(cx);
@@ -423,7 +423,7 @@ export default class TokenRank extends View {
     const amount = this.pricing ? `${formatUsd(total.cost)} · ${tokens}` : tokens;
     const vars = { amount, commits: commits(total.commits), rank: mine?.rank, url: REPO_URL };
     return mine?.rank
-      ? tr("My AI coding this week: {amount} · {commits} · #{rank} on Bellwether. Herdr mod: {url}", vars)
+      ? tr("My AI coding this week: {amount} · {commits} · #{rank} on League of Tokens. Herdr mod: {url}", vars)
       : tr("My AI coding this week: {amount} · {commits}. Herdr mod: {url}", vars);
   }
 
@@ -513,7 +513,7 @@ export default class TokenRank extends View {
           scanError: this.scanError, scannedAt: this.scannedAt, pricingVersion: this.pricing?.version, signedIn: Boolean(this.auth),
         }, home())));
       }),
-      openTab: () => run("tab.new", { name: "Bellwether", mod: MOD, props: { role: "panel" } }),
+      openTab: () => run("tab.new", { name: "League of Tokens", mod: MOD, props: { role: "panel" } }),
       refresh: (cx) => {
         this.limits?.act.refresh(cx);
         cx.spawn((task) => this.sync(task));
@@ -582,7 +582,7 @@ export default class TokenRank extends View {
     const spark = this.scan ? lastDays(this.days, 7).map((d) => (priced ? d.cost : d.tokens)) : null;
     const rank = this.auth ? this.cache["me:today"]?.data?.rank ?? null : null;
     if (this.signIn) return { label: this.signIn.user_code ? tr("Enter {code} on GitHub", { code: this.signIn.user_code }) : tr("Signing in…"), accent: true };
-    if (!this.scan) return { label: this.scanning ? tr("Reading logs…") : "Bellwether", accent: false };
+    if (!this.scan) return { label: this.scanning ? tr("Reading logs…") : "League of Tokens", accent: false };
     const today = priced ? formatUsd(todayUsage.cost ?? 0) : null;
     const update = Boolean(this.updateInfo?.latest && compareVersions(this.updateInfo.latest.version, VERSION) > 0);
     return { rank, today: today ?? formatTokens(todayUsage.tokens), todayTokens: today ? formatTokens(todayUsage.tokens) : null, accent: true, spark, update };

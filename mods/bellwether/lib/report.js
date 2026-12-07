@@ -12,7 +12,7 @@ export function diagnostics({ version, herdr, core, os, scanError, scannedAt, pr
     ? `failed: ${scanError.split(home).join("~")}`
     : scannedAt ? `ok, ${new Date(scannedAt).toISOString().slice(0, 16)}Z` : "not finished yet";
   return [
-    `- Bellwether: ${version}`,
+    `- League of Tokens: ${version}`,
     `- Herdr: ${herdr ?? "?"} (core ${core ?? "?"})`,
     `- OS: ${os ?? "?"}`,
     `- Last scan: ${scan}`,

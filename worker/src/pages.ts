@@ -6,16 +6,17 @@ const page = (title: string, body: string) =>
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff" },
   });
 
-export const homePage = () => page("AI Token Ranking", `
-<h1>AI Token Ranking</h1>
-<p>Token usage, estimated cost and leaderboards for every AI you code with, by person and by country. This server ranks the totals uploaded by the
-<a href="https://github.com/quddlr9015/ai-token-ranking">AI Token Ranking plugin for Orca</a> and the
-<a href="https://github.com/quddlr9015/herdr-bellwether">Bellwether mod for Herdr</a>.</p>
+export const homePage = () => page("League of Tokens", `
+<h1>League of Tokens</h1>
+<p>Token usage, estimated cost and leaderboards for every AI you code with, by person and by country. This server ranks the totals uploaded by
+<a href="https://github.com/quddlr9015/league-of-tokens">League of Tokens for macOS and Windows</a>, the
+<a href="https://github.com/quddlr9015/ai-token-ranking">League of Tokens plugin for Orca</a> and the
+<a href="https://github.com/quddlr9015/herdr-bellwether">League of Tokens mod for Herdr</a>.</p>
 <p><a href="/privacy">Privacy policy</a></p>`);
 
-export const privacyPage = () => page("AI Token Ranking privacy policy", `
+export const privacyPage = () => page("League of Tokens privacy policy", `
 <h1>Privacy policy</h1>
-<p>AI Token Ranking (the Orca plugin, the Herdr mod and this server at herdr-rank-api.kohanacloud.com) collects only what the leaderboards need.</p>
+<p>League of Tokens (the macOS and Windows app, the Orca plugin, the Herdr mod and this server) collects only what the leaderboards need.</p>
 <h2>What is collected</h2>
 <ul>
 <li>After you sign in, every 10 minutes: token counts per AI model and UTC day, a keyed hash of the ids of commits you authored (unless you turn commit sharing off), and a random id for each machine. Prompts, code, file names, repository names and paths are never sent.</li>
@@ -26,6 +27,6 @@ export const privacyPage = () => page("AI Token Ranking privacy policy", `
 <h2>What is public</h2>
 <p>Unless you turn off <em>Show me on the leaderboard</em>, your username, picture and totals appear on public leaderboards. Your country's flag appears beside your name only if you turn on <em>Show my flag</em>. Country totals list a country only once at least 3 public accounts in it have usage.</p>
 <h2>Keeping and deleting data</h2>
-<p>Usage is kept for 400 days. <em>Delete my data</em> in the plugin or the mod removes your account and everything uploaded for it. Data is not sold or shared with anyone, and it is not used for advertising.</p>
+<p>Usage is kept for 400 days. <em>Delete my data</em> in the app, the plugin or the mod removes your account and everything uploaded for it. Data is not sold or shared with anyone, and it is not used for advertising.</p>
 <h2>Contact</h2>
 <p>kohana.manage@gmail.com</p>`);

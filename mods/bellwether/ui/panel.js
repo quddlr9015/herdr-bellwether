@@ -50,7 +50,7 @@ export function rankPanel(s, t) {
     .child(v_flex().gap(6)
       .child(h_flex().gap(8).items_center()
         .child(svg("mods/bellwether/icons/logo.svg").size(22).text_color(COLOR.accent))
-        .child(div().text_size(14).font_semibold().child("Bellwether"))
+        .child(div().text_size(14).font_semibold().child("League of Tokens"))
         .child(div().flex_1())
         .child(div().text_size(11.5).text_color(t.muted).child(`v${s.version}`)))
       .child(v_flex().child(tabs(s, t)).child(rule(t))))

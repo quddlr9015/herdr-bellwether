@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs Bellwether <tag> over this mod folder: downloads that release's source
+# Installs League of Tokens (the bellwether mod) <tag> over this mod folder: downloads that release's source
 # archive from GitHub, checks it carries that version, keeps a copy of the
 # current files in <state>/backups (the last three), then copies the new mod in.
 # The hidden .avatars cache stays.

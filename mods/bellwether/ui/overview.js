@@ -10,7 +10,7 @@ import { sumRange } from "../lib/stats.js";
 /** A newer release, offered where the panel opens: one line, gone once it is installed. */
 function updateLine(s, t) {
   const u = s.update;
-  const text = u.error ? tr("Update failed: {error}", { error: u.error }) : u.installing ? tr("Installing {version}…", { version: u.latest.version }) : tr("Bellwether {version} is out", { version: u.latest.version });
+  const text = u.error ? tr("Update failed: {error}", { error: u.error }) : u.installing ? tr("Installing {version}…", { version: u.latest.version }) : tr("League of Tokens {version} is out", { version: u.latest.version });
   return v_flex().gap(12)
     .child(h_flex().gap(10).items_center()
       .child(div().flex_1().min_w(0).truncate().text_color(u.error ? down(t) : t.foreground).child(text))

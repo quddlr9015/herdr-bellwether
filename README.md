@@ -1,8 +1,10 @@
-# Bellwether for Herdr
+# League of Tokens for Herdr
 
-Track your **Claude Code and Codex token usage and cost** in [Herdr](https://herdr.dev)'s status bar, next to your plan limits, and see where you rank among other Herdr users: daily, weekly and monthly leaderboards for all models, Claude or Codex. A bellwether is the belled ram that leads the flock.
+Formerly Bellwether. League of Tokens is one ranking across [the macOS and Windows app](https://github.com/quddlr9015/league-of-tokens), [the Orca plugin](https://github.com/quddlr9015/ai-token-ranking) and this Herdr mod, with one account. The mod keeps its id `bellwether`, its folder and this repository, so layouts, keys and updates keep working.
 
-![Bellwether: usage, the leaderboard for all models and for Codex, and settings](demo.gif)
+Track your **Claude Code and Codex token usage and cost** in [Herdr](https://herdr.dev)'s status bar, next to your plan limits, and see where you rank among other Herdr users: daily, weekly and monthly leaderboards for all models, Claude or Codex.
+
+![League of Tokens: usage, the leaderboard for all models and for Codex, and settings](demo.gif)
 
 **Install with your agent.** In Herdr, ask your agent:
 
@@ -10,9 +12,9 @@ Track your **Claude Code and Codex token usage and cost** in [Herdr](https://her
 
 It reads [RECIPE.md](RECIPE.md) and the files, tells you what the mod runs and reaches, and copies it in. Or install it by hand (below). Your usage stays on your machine until you sign in to rank.
 
-Everything is in one block with one panel, opened by a click. The left part of the block is [herdr-usage-limits](https://github.com/nozikov/herdr-usage-limits), bundled with the same look: each provider's icon with its 5-hour, weekly and per-model limits as bars with a pace mark and a percentage. The right part is Bellwether: today's estimated cost and tokens, a seven-day sparkline and your rank.
+Everything is in one block with one panel, opened by a click. The left part of the block is [herdr-usage-limits](https://github.com/nozikov/herdr-usage-limits), bundled with the same look: each provider's icon with its 5-hour, weekly and per-model limits as bars with a pace mark and a percentage. The right part is League of Tokens: today's estimated cost and tokens, a seven-day sparkline and your rank.
 
-Bellwether reads the session logs Claude Code and Codex already write on your machine, prices every request per model, counts the commits you made in the repositories your agents worked in, and puts it all in a panel with four tabs (a click on the block opens it; a click outside or Escape closes it):
+League of Tokens reads the session logs Claude Code and Codex already write on your machine, prices every request per model, counts the commits you made in the repositories your agents worked in, and puts it all in a panel with four tabs (a click on the block opens it; a click outside or Escape closes it):
 
 - **Overview**: the plan limits panel from usage-limits (this session's context, every limit with its pace and time to reset, its refresh and settings), then today's and this week's cost and your weekly rank, and your activity as GitHub-style green squares for the last 12 weeks, a month or a calendar year (page back with ‹ ›), with the range's total, best day, daily average and your current and longest streaks.
 - **Usage**: today, this week and this month; the last 30 days split by Claude and Codex; your top models; all-time totals. Works without signing in, and nothing leaves your machine until you do.
@@ -29,7 +31,7 @@ Bellwether reads the session logs Claude Code and Codex already write on your ma
    { "id": "bellwether", "type": "block", "size": { "weight": 3.4 }, "min": 330, "content": { "mod": "bellwether" } }
    ```
 
-   It already shows plan limits, so remove a separate `usage-limits` block if you have one. Limit display choices made there carry over until you change them in Bellwether.
+   It already shows plan limits, so remove a separate `usage-limits` block if you have one. Limit display choices made there carry over until you change them in League of Tokens.
 
 3. Run `herdr-app check ~/.config/herdr-app/mods/bellwether`.
 
@@ -41,7 +43,7 @@ Requirements: macOS or Linux, `git`, `curl`, `sh` and `awk`. [ripgrep](https://g
 
 ## Reporting a problem
 
-Settings → **Report a problem** opens a new GitHub issue with the versions (Bellwether, Herdr, OS), the last scan result and the pricing table version filled in; nothing is sent until you submit it, and it never includes your login, numbers or file paths. A profile's **Report** button opens an account report for that login. The version lives in `mods/bellwether/lib/version.js`; releases are tagged `v<version>`.
+Settings → **Report a problem** opens a new GitHub issue with the versions (League of Tokens, Herdr, OS), the last scan result and the pricing table version filled in; nothing is sent until you submit it, and it never includes your login, numbers or file paths. A profile's **Report** button opens an account report for that login. The version lives in `mods/bellwether/lib/version.js`; releases are tagged `v<version>`.
 
 ## Updating
 
