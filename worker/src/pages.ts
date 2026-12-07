@@ -5,9 +5,16 @@ const PAGE_STYLE = "body{font:16px/1.6 system-ui,sans-serif;max-width:680px;marg
 
 const APP_REPO = "quddlr9015/league-of-tokens";
 const RELEASES_URL = `https://github.com/${APP_REPO}/releases/latest`;
-/** The mascot, as the GitHub organization's picture. */
+/** The mascot, as the GitHub organization's picture; the invite page still shows it. */
 const MASCOT_URL = "https://avatars.githubusercontent.com/u/365894018?s=256";
-const COVER_URL = `https://raw.githubusercontent.com/${APP_REPO}/main/docs/cover.png`;
+/** The home page's pictures: the app's logo, its tier emblems and screens, served from the desktop app's repository. */
+const DOCS_URL = `https://raw.githubusercontent.com/${APP_REPO}/main/docs`;
+const LOGO_URL = `${DOCS_URL}/logo.png`;
+/** The tiers as the app ranks them: each one's id, name and the share of the month's worldwide board it covers. */
+const TIERS = [
+  ["iron", "Iron", "100%"], ["bronze", "Bronze", "88%"], ["silver", "Silver", "70%"], ["gold", "Gold", "50%"], ["platinum", "Platinum", "35%"],
+  ["emerald", "Emerald", "22%"], ["diamond", "Diamond", "12%"], ["master", "Master", "6%"], ["grandmaster", "Grandmaster", "3%"], ["challenger", "Challenger", "1%"],
+] as const;
 
 /** What each download link names, as the end of the release file's name. */
 export const DOWNLOADS = {
@@ -56,33 +63,53 @@ const page = (title: string, body: string) =>
 
 const HOME_STYLE = `
 *{box-sizing:border-box}
-body{margin:0;font:17px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#0f1f22;background:#f4f7f6}
+:root{--page:#0E0F15;--panel:#1B1D26;--panel-2:#242733;--line:#2B2E3B;--text:#ECEDF3;--text-2:#A8ABBA;--muted:#737788;--accent:#7B61FF;--accent-2:#B9A9FF;--win:#5383E8;--gold:#EFB94B}
+body{margin:0;font:17px/1.6 Pretendard,"Apple SD Gothic Neo",system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--text);word-break:keep-all;
+  background:radial-gradient(70% 45% at 85% 0%,rgb(123 97 255/.30),transparent 62%),radial-gradient(60% 40% at 0% 38%,rgb(83 131 232/.14),transparent 62%),var(--page)}
 a{color:inherit}
-.wrap{max-width:1040px;margin:0 auto;padding:0 24px}
-header{display:flex;align-items:center;gap:10px;padding:22px 0;font-weight:650}
-header img{width:30px;height:30px;border-radius:8px}
-header nav{margin-left:auto;display:flex;gap:20px;font-weight:500;font-size:15px}
-header nav a{text-decoration:none;color:#3c5357}
-.hero{display:grid;grid-template-columns:1.05fr .95fr;gap:48px;align-items:center;padding:40px 0 56px}
-.mascot{width:112px;height:112px;border-radius:26px;box-shadow:0 18px 40px rgb(6 64 70/.25)}
-h1{font-family:"Bricolage Grotesque",Inter,system-ui,sans-serif;font-size:60px;line-height:1.02;letter-spacing:-.03em;margin:26px 0 16px}
-.lead{font-size:20px;color:#3c5357;max-width:520px;margin:0 0 30px}
-.primary{display:inline-flex;align-items:center;gap:10px;background:#0b5e63;color:#fff;text-decoration:none;font-weight:650;font-size:18px;padding:15px 26px;border-radius:14px;box-shadow:0 8px 20px rgb(11 94 99/.28)}
-.primary:hover{background:#094d51}
-.meta{margin-top:14px;font-size:14px;color:#5b7174}
-.meta a{color:#0b5e63}
-.shot{width:100%;border-radius:20px;box-shadow:0 30px 70px rgb(15 35 40/.16);border:1px solid rgb(15 35 40/.06);background:#fff}
-section{padding:48px 0;border-top:1px solid #dfe7e6}
-h2{font-family:"Bricolage Grotesque",Inter,system-ui,sans-serif;font-size:28px;letter-spacing:-.02em;margin:0 0 20px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
-.dl{display:block;text-decoration:none;background:#fff;border:1px solid #dfe7e6;border-radius:14px;padding:16px 18px}
-.dl:hover{border-color:#0b5e63}
-.dl b{display:block;font-size:16px}
-.dl span{font-size:14px;color:#5b7174}
-.note{font-size:14px;color:#5b7174;margin-top:16px;max-width:720px}
-.note a{color:#0b5e63}
-footer{padding:28px 0 48px;font-size:14px;color:#5b7174;display:flex;gap:18px;flex-wrap:wrap;border-top:1px solid #dfe7e6}
-@media (max-width:820px){.hero{grid-template-columns:1fr}h1{font-size:46px}}
+.num{font-family:"Barlow Condensed",Pretendard,sans-serif;font-weight:800;font-variant-numeric:tabular-nums}
+.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
+header{display:flex;align-items:center;gap:12px;padding:22px 0;font-weight:800;font-size:18px}
+header img{width:34px;height:34px;border-radius:9px}
+header nav{margin-left:auto;display:flex;gap:24px;font-weight:600;font-size:15px}
+header nav a{text-decoration:none;color:var(--text-2)}
+header nav a:hover{color:var(--text)}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:56px;align-items:center;padding:56px 0 72px}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:rgb(123 97 255/.14);color:var(--accent-2);font-weight:700;font-size:14px;letter-spacing:.02em}
+h1{font-size:68px;line-height:1.08;letter-spacing:-.035em;font-weight:900;margin:22px 0 20px}
+h1 em,h2 em{font-style:normal;background:linear-gradient(90deg,#B9A9FF,#7FA6FF);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{font-size:20px;color:var(--text-2);max-width:540px;margin:0 0 34px}
+.primary{display:inline-flex;align-items:center;gap:10px;background:var(--accent);color:#fff;text-decoration:none;font-weight:800;font-size:18px;padding:16px 28px;border-radius:14px;box-shadow:0 10px 30px rgb(123 97 255/.4)}
+.primary:hover{background:#6A4FF4}
+.meta{margin-top:16px;font-size:14px;color:var(--muted)}
+.meta a{color:var(--accent-2)}
+.device{justify-self:center;width:min(400px,100%);border-radius:28px;overflow:hidden;box-shadow:0 0 0 1px rgb(255 255 255/.08),0 40px 90px -20px rgb(0 0 0/.8),0 0 140px -30px rgb(123 97 255/.55)}
+.device img{display:block;width:100%}
+section{padding:80px 0;border-top:1px solid var(--line)}
+h2{font-size:44px;line-height:1.15;letter-spacing:-.03em;font-weight:900;margin:0 0 14px}
+.sub{font-size:19px;color:var(--text-2);margin:0 0 40px;max-width:640px}
+.ladder{display:grid;grid-template-columns:repeat(10,1fr);gap:8px;align-items:end}
+.tier{text-align:center}
+.tier img{width:100%;max-width:104px;aspect-ratio:1;object-fit:contain;filter:drop-shadow(0 12px 18px rgb(0 0 0/.5))}
+.tier b{display:block;margin-top:6px;font-size:14px;font-weight:800}
+.tier span{display:block;font-size:17px;color:var(--muted)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:center}
+.split .device{width:min(360px,100%)}
+.points{list-style:none;padding:0;margin:0;display:grid;gap:22px}
+.points li{padding-left:20px;border-left:3px solid var(--accent)}
+.points b{display:block;font-size:19px;font-weight:800;margin-bottom:4px}
+.points span{color:var(--text-2);font-size:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.dl{display:block;text-decoration:none;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.dl:hover{border-color:var(--accent)}
+.dl b{display:block;font-size:16px;font-weight:800}
+.dl span{font-size:14px;color:var(--muted)}
+.note{font-size:14px;color:var(--muted);margin-top:16px;max-width:760px}
+.note a{color:var(--accent-2)}
+footer{padding:28px 0 48px;font-size:14px;color:var(--muted);display:flex;gap:18px;flex-wrap:wrap;border-top:1px solid var(--line)}
+.hero>div,.split>div{min-width:0}
+@media (max-width:900px){.hero,.split{grid-template-columns:minmax(0,1fr)}h1{font-size:48px}h2{font-size:34px}.ladder{grid-template-columns:repeat(5,1fr);row-gap:22px}.split .device{order:-1}}
+@media (max-width:600px){.wrap{padding:0 20px}header nav{display:none}.hero{padding:28px 0 56px;gap:40px}h1{font-size:40px}.lead{font-size:18px}section{padding:56px 0}h2{font-size:30px}.sub{font-size:17px}.tier b{font-size:12px}.tier span{font-size:15px}}
 `;
 
 /** Points the main button at the visitor's own system, read from the browser. */
@@ -102,22 +129,42 @@ export async function homePage(): Promise<Response> {
   const version = release ? "Version " + release.version + " · " : "";
   const link = (target: DownloadTarget, title: string, detail: string) =>
     `<a class="dl" href="/download/${target}"><b>${title}</b><span>${detail}</span></a>`;
+  const ladder = TIERS.map(([id, name, top]) =>
+    `<div class="tier"><img src="${DOCS_URL}/tiers/${id}.png" alt="" loading="lazy"><b>${name}</b><span class="num">${top}</span></div>`).join("");
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>League of Tokens: AI coding token leaderboard for Mac, Windows and Linux</title>
-<meta name="description" content="Token usage, cost and leaderboards for every AI you code with, by person and by country, in your menu bar.">
-<link rel="icon" href="${MASCOT_URL}">
+<title>League of Tokens: ranked play for your AI coding tokens</title>
+<meta name="description" content="A game-style record for every AI you code with: monthly tiers from Iron to Challenger, daily placements, leagues with friends, and a worldwide leaderboard. For Mac, Windows and Linux.">
+<meta property="og:title" content="League of Tokens"><meta property="og:description" content="Climb from Iron to Challenger with the tokens you spend on Claude Code, Codex and more.">
+<meta property="og:image" content="${DOCS_URL}/site-record.jpg">
+<link rel="icon" href="${LOGO_URL}">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Inter:wght@400;500;650&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@800&display=swap" rel="stylesheet">
 <style>${HOME_STYLE}</style></head><body>
 <div class="wrap">
-<header><img src="${MASCOT_URL}" alt="">League of Tokens<nav><a href="#downloads">Downloads</a><a href="/privacy">Privacy</a><a href="https://github.com/${APP_REPO}">GitHub</a></nav></header>
+<header><img src="${LOGO_URL}" alt="">League of Tokens<nav><a href="#tiers">Tiers</a><a href="#leagues">Leagues</a><a href="#downloads">Downloads</a><a href="https://github.com/${APP_REPO}">GitHub</a></nav></header>
 <div class="hero"><div>
-<img class="mascot" src="${MASCOT_URL}" alt="League of Tokens mascot">
-<h1>Climb the league of AI coders</h1>
-<p class="lead">Token usage, cost and leaderboards for every AI you code with, by person and by country. It sits in your menu bar and reads Claude Code, Codex, OpenCode, Gemini CLI and Qwen Code logs.</p>
+<span class="eyebrow">Season ranked · resets every month</span>
+<h1>Ranked play for your <em>AI tokens</em></h1>
+<p class="lead">Every token you spend in Claude Code, Codex, OpenCode, Gemini CLI or Qwen Code counts. Climb a monthly ladder from Iron to Challenger, keep a daily record, and see where you stand worldwide.</p>
 <a id="primary" class="primary" href="/download/mac-arm64"><span>Download for Mac</span></a>
 <div class="meta">${version}Free · <a href="#downloads">Intel Mac, Windows, Linux and other downloads</a></div>
-</div><img class="shot" src="${COVER_URL}" alt="League of Tokens usage panel and country leaderboard"></div>
+</div><div class="device"><img src="${DOCS_URL}/site-record.jpg" alt="League of Tokens record: a Diamond tier, third place this month, and the last 20 days"></div></div>
+<section id="tiers"><h2>From Iron to <em>Challenger</em></h2>
+<p class="sub">Your tier is your place on this month's worldwide board. Gold is the top half, Challenger the top 1%. A new season starts on the 1st.</p>
+<div class="ladder">${ladder}</div></section>
+<section id="leagues"><div class="split"><div class="device"><img src="${DOCS_URL}/site-days.jpg" alt="A day of the record, opened to that day's full ranking" loading="lazy"></div><div>
+<h2>A record for <em>every day</em></h2>
+<p class="sub">Each day is a match. See where you placed, who beat you, and your streaks.</p>
+<ul class="points">
+<li><b>Daily placements</b><span>Blue for days in the top half, red for the rest, with the day's full ranking one click away.</span></li>
+<li><b>Rivals</b><span>Head-to-head records against the people closest to you.</span></li>
+<li><b>Leagues with friends</b><span>Make a private league, send the invite link, and rank just each other.</span></li>
+</ul></div></div></section>
+<section><div class="split"><div>
+<h2>Tokens and <em>cost</em>, side by side</h2>
+<p class="sub">The ranking shows everyone's tokens and estimated spend, by person, by country and inside your leagues. Only daily totals leave your machine: never prompts, code or file names.</p>
+</div><div class="device"><img src="${DOCS_URL}/site-league.jpg" alt="A private league's ranking with tier emblems" loading="lazy"></div></div></section>
 <section id="downloads"><h2>Downloads</h2><div class="grid">
 ${link("mac-arm64", "Mac with Apple silicon", "M1 and newer · DMG")}
 ${link("mac-x64", "Mac with Intel", "DMG")}
