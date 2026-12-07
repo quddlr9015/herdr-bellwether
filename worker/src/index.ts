@@ -16,7 +16,8 @@ const PUBLIC_TTL_S = 60;
 const PRICING_TTL_S = 60 * 60;
 const HISTORY_DAYS = 400;
 const PERIOD_KINDS: readonly PeriodKind[] = ["day", "week", "month"];
-const PROFILE_PATH = /^\/v1\/users\/([A-Za-z0-9-]{1,39})$/;
+/** A login in a path is percent-encoded when it has letters outside ASCII. */
+const PROFILE_PATH = /^\/v1\/users\/([^/]{1,400})$/;
 const AVATAR_PATH = /^\/v1\/avatars\/(\d{1,15})$/;
 const DOWNLOAD_PATH = /^\/download\/([a-z0-9-]{1,20})$/;
 const IDENTITY_PATH = /^\/v1\/me\/identities\/(github|google)\/([A-Za-z0-9_-]{1,64})$/;
@@ -266,9 +267,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     });
   }
 
-  const login = PROFILE_PATH.exec(url.pathname)?.[1];
+  const login = loginInPath(PROFILE_PATH.exec(url.pathname)?.[1]);
   if (login && request.method === "GET") {
-    const cacheUrl = `${url.origin}/v1/users/${login.toLowerCase()}?day=${utcDay(nowMs)}`;
+    const cacheUrl = `${url.origin}/v1/users/${encodeURIComponent(login.toLowerCase())}?day=${utcDay(nowMs)}`;
     return cachedPublic(request, env, ctx, cacheUrl, PUBLIC_TTL_S, async () => {
       const found = await profile(env, url.origin, login, nowMs);
       if (!found) throw new HttpError(404, "not_found", "No public profile with that login.");
@@ -277,6 +278,16 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   }
   if (KNOWN_PATHS.includes(url.pathname) || login) throw new HttpError(405, "method_not_allowed");
   throw new HttpError(404, "not_found");
+}
+
+/** The login a profile path names, decoded and composed; null when there is none or it cannot be decoded. */
+function loginInPath(encoded: string | undefined): string | null {
+  if (!encoded) return null;
+  try {
+    return decodeURIComponent(encoded).normalize("NFC");
+  } catch {
+    return null;
+  }
 }
 
 /** Daily cleanup: expired sessions and anything older than the history window. */

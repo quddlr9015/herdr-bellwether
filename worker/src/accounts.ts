@@ -4,21 +4,27 @@ import type { Env } from "./env";
 import { HttpError } from "./http";
 import { refreshTotals } from "./usage";
 
-/** Logins look like GitHub's: 3 to 39 letters, digits and hyphens, starting and ending with a letter or digit. */
-const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{1,37}[A-Za-z0-9]$/;
+/**
+ * Logins are 2 to 39 letters (of any language), digits and hyphens, starting and ending with a letter or digit.
+ * Marks are allowed after the first character, for scripts such as Hindi and Thai that write vowels with them.
+ */
+const LOGIN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}-]{0,37}[\p{L}\p{M}\p{N}]$/u;
 const MERGE_TOKEN_MS = 10 * 60 * 1000;
 
+/** Checks a login in its composed (NFC) form, so the same name typed on different systems is one login. */
 export function checkLogin(value: unknown): string {
-  if (typeof value !== "string" || !LOGIN.test(value)) {
-    throw new HttpError(400, "bad_login", "Use 3 to 39 letters, digits or hyphens, starting and ending with a letter or digit.");
+  const login = typeof value === "string" ? value.normalize("NFC") : "";
+  if (!LOGIN.test(login)) {
+    throw new HttpError(400, "bad_login", "Use 2 to 39 letters, digits or hyphens, starting and ending with a letter or digit.");
   }
-  return value;
+  return login;
 }
 
 /** A login-shaped version of a name or email local part, as the start of a new account's login. */
 export function loginSeed(text: string): string {
-  const seed = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30).replace(/-+$/, "");
-  return seed.length >= 3 ? seed : "user";
+  const words = text.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
+  const seed = [...words].slice(0, 30).join("").replace(/-+$/, "");
+  return LOGIN.test(seed) ? seed : "user";
 }
 
 async function loginTaken(env: Env, login: string, exceptUserId = 0): Promise<boolean> {

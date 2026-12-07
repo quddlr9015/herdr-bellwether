@@ -170,12 +170,20 @@ describe("avatars", () => {
 describe("accounts", () => {
   it("accepts GitHub-shaped logins only", () => {
     expect(checkLogin("ada-lovelace")).toBe("ada-lovelace");
-    for (const bad of ["ab", "-ada", "ada-", "ada_l", "a".repeat(40), 7]) expect(() => checkLogin(bad)).toThrow(HttpError);
+    expect(checkLogin("현병익")).toBe("현병익");
+    expect(checkLogin("ab")).toBe("ab");
+    expect(checkLogin("たなか-2")).toBe("たなか-2");
+    expect(checkLogin("नमस्ते")).toBe("नमस्ते");
+    // A login typed decomposed (as macOS file names are) is stored composed.
+    expect(checkLogin("현".normalize("NFD") + "수")).toBe("현수");
+    for (const bad of ["a", "-ada", "ada-", "ada_l", "a b", "a".repeat(40), "ab😀", "ab\u200d", 7]) expect(() => checkLogin(bad)).toThrow(HttpError);
   });
 
   it("makes a login seed from a name or email local part", () => {
     expect(loginSeed("Byung.Ik_Hyun+test")).toBe("byung-ik-hyun-test");
-    expect(loginSeed("홍길동")).toBe("user");
+    expect(loginSeed("홍길동")).toBe("홍길동");
+    expect(loginSeed("Byung Ik 현")).toBe("byung-ik-현");
+    expect(loginSeed("!")).toBe("user");
     expect(loginSeed("x".repeat(50))).toHaveLength(30);
     expect(checkLogin(loginSeed("--Ada  Lovelace--") + "-1234")).toBe("ada-lovelace-1234");
   });
