@@ -10,10 +10,12 @@ import { countryOf, saveUpload } from "./usage";
 import { parseUpload } from "./validate";
 import { DOWNLOADS, type DownloadTarget, downloadRedirect, homePage, joinPage, privacyPage } from "./pages";
 import { createLeague, joinLeague, leaveLeague, myLeagues, parseInviteCode, parseLeagueName, renameLeague, requireMember } from "./leagues";
+import { clientUpdates } from "./updates";
 
 const MAX_UPLOAD_BYTES = 512 * 1024;
 const PUBLIC_TTL_S = 60;
 const PRICING_TTL_S = 60 * 60;
+const UPDATES_TTL_S = 5 * 60;
 const HISTORY_DAYS = 400;
 const PERIOD_KINDS: readonly PeriodKind[] = ["day", "week", "month"];
 /** A login in a path is percent-encoded when it has letters outside ASCII. */
@@ -26,7 +28,7 @@ const LEAGUE_BOARD_PATH = /^\/v1\/leagues\/(\d{1,15})\/board$/;
 const JOIN_PATH = /^\/join\/([A-Za-z0-9-]{1,20})$/;
 const MAX_AVATAR_REQUEST_BYTES = 100 * 1024;
 const KNOWN_PATHS = [
-  "/v1/health", "/v1/pricing", "/v1/leaderboard", "/v1/countries", "/v1/auth/device", "/v1/auth/token", "/v1/auth/logout",
+  "/v1/health", "/v1/pricing", "/v1/updates", "/v1/leaderboard", "/v1/countries", "/v1/auth/device", "/v1/auth/token", "/v1/auth/logout",
   "/v1/me", "/v1/me/avatar", "/v1/me/merge", "/v1/usage", "/v1/leagues", "/v1/leagues/join",
 ];
 
@@ -99,6 +101,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
 
     case "GET /v1/pricing":
       return cachedPublic(request, env, ctx, `${url.origin}/v1/pricing?v=${PRICING_VERSION}`, PRICING_TTL_S, async () => json(PRICING));
+
+    case "GET /v1/updates":
+      return cachedPublic(request, env, ctx, `${url.origin}/v1/updates`, UPDATES_TTL_S, async () => json(await clientUpdates(env)));
 
     case "GET /v1/leaderboard": {
       const { kind, metric, day, board, country } = rankingQuery(url, nowMs);

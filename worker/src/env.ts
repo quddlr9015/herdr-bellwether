@@ -16,4 +16,10 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string;
   /** Secret key for the commit hashes stored in commit_marks. */
   COMMIT_MARK_KEY: string;
+  /** Optional, "x.y.z": plugins below it show an update notice at once. */
+  PLUGIN_MIN_VERSION?: string;
+  /** Optional, "x.y.z": desktop apps below it check for an update at once and offer to restart into it. */
+  APP_MIN_VERSION?: string;
+  /** Optional, "true": desktop apps below APP_MIN_VERSION install the update by themselves while their window is closed. */
+  APP_FORCE_UPDATE?: string;
 }
