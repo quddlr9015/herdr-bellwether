@@ -38,6 +38,8 @@ interface TotalsRow extends Totals {
   avatar_version: number;
   avatar_url: string | null;
   previous_rank: number | null;
+  /** The GitHub login of a linked GitHub sign-in, for a link to the GitHub profile; null for Google-only accounts. */
+  github: string | null;
 }
 
 const present = (row: Totals) => ({ cost_usd: row.cost_micros / 1e6, tokens: row.tokens, commits: row.commits });
@@ -49,6 +51,7 @@ const entryOf = (origin: string) => (row: TotalsRow, index: number) => ({
   login: row.login,
   avatar_url: avatarUrlOf(origin, { id: row.user_id, ...row }),
   country: row.flag,
+  github: row.github,
   ...present(row),
 });
 
@@ -75,7 +78,8 @@ export async function leaderboard(
          FROM period_totals t JOIN users u ON u.id = t.user_id
          WHERE t.period = ?2 AND ${PUBLIC} AND t.${column} > 0 ${inCountry(country, 3)})
        SELECT t.user_id, u.login, u.avatar_url, t.tokens, t.cost_micros, t.commits, before.place AS previous_rank,
-         CASE WHEN ${FLAGGED} THEN u.country END AS flag, u.avatar_choice, u.avatar_version
+         CASE WHEN ${FLAGGED} THEN u.country END AS flag, u.avatar_choice, u.avatar_version,
+         (SELECT i.name FROM identities i WHERE i.user_id = t.user_id AND i.provider = 'github' ORDER BY i.created_at LIMIT 1) AS github
        FROM period_totals t JOIN users u ON u.id = t.user_id LEFT JOIN before ON before.user_id = t.user_id
        WHERE t.period = ?1 AND ${PUBLIC} AND t.${column} > 0 ${inCountry(country, 3)}
        ORDER BY t.${column} DESC, t.user_id ASC LIMIT ${TOP}`,
@@ -121,7 +125,8 @@ export async function leagueBoard(
          FROM period_totals t JOIN users u ON u.id = t.user_id
          WHERE t.period = ?2 AND ${members} AND t.${column} > 0)
        SELECT t.user_id, u.login, u.avatar_url, t.tokens, t.cost_micros, t.commits, before.place AS previous_rank,
-         CASE WHEN ${FLAGGED} THEN u.country END AS flag, u.avatar_choice, u.avatar_version
+         CASE WHEN ${FLAGGED} THEN u.country END AS flag, u.avatar_choice, u.avatar_version,
+         (SELECT i.name FROM identities i WHERE i.user_id = t.user_id AND i.provider = 'github' ORDER BY i.created_at LIMIT 1) AS github
        FROM period_totals t JOIN users u ON u.id = t.user_id LEFT JOIN before ON before.user_id = t.user_id
        WHERE t.period = ?1 AND ${members} AND t.${column} > 0
        ORDER BY t.${column} DESC, t.user_id ASC LIMIT ${TOP}`,

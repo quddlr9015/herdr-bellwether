@@ -162,7 +162,7 @@ export async function homePage(): Promise<Response> {
 <h2>See <em>where you stand</em></h2>
 <p class="sub">Sign in and your daily totals join the leaderboard. Only totals leave your machine: never prompts, code or file names.</p>
 <ul class="points">
-<li><b>Worldwide and by country</b><span>Rank by tokens or commits, by day, week or month, and see every country on a world map.</span></li>
+<li><b>Worldwide and by country</b><span>Rank by tokens, by day, week or month, and see every country on a world map.</span></li>
 <li><b>Leagues with friends</b><span>Make a private league, send the invite link, and rank just each other.</span></li>
 <li><b>Your choice</b><span>Stay off the public board, or hide your flag, whenever you like.</span></li>
 </ul></div><div class="device"><img src="${DOCS_URL}/site-ranking.jpg" alt="The monthly ranking with tier emblems, tokens and cost" loading="lazy"></div></div></section>
@@ -201,7 +201,7 @@ export const privacyPage = () => page("League of Tokens privacy policy", `
 <li>For GitHub sign-in: your GitHub account id, login and avatar. For Google sign-in: your Google account id, name and picture. Your email address is not stored. Sign-in tokens from GitHub and Google are used once to learn who signed in and then dropped.</li>
 </ul>
 <h2>What is public</h2>
-<p>Unless you turn off <em>Show me on the leaderboard</em>, your username, picture and totals appear on public leaderboards. Your country's flag appears beside your name only if you turn on <em>Show my flag</em>. Country totals list a country only once at least 3 public accounts in it have usage.</p>
+<p>Unless you turn off <em>Show me on the leaderboard</em>, your username, picture and totals appear on public leaderboards. If you signed in with GitHub, your GitHub login appears there too, as a link to your GitHub profile. Your country's flag appears beside your name only if you turn on <em>Show my flag</em>. Country totals list a country only once at least 3 public accounts in it have usage.</p>
 <p>If you join a league, its members see your username, picture and totals on the league's board, even with <em>Show me on the leaderboard</em> off. Leaving the league removes you from it.</p>
 <h2>Keeping and deleting data</h2>
 <p>Usage is kept for 400 days. <em>Delete my data</em> in the app, the plugin or the mod removes your account and everything uploaded for it. Data is not sold or shared with anyone, and it is not used for advertising.</p>
