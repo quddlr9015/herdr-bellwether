@@ -9,6 +9,7 @@ import { parseUpload } from "../src/validate";
 import { checkLogin, loginSeed, mergeSource, mergeToken } from "../src/accounts";
 import { googleIdentity } from "../src/auth";
 import { newInviteCode, parseInviteCode, parseLeagueName } from "../src/leagues";
+import { nextMonth, seasonsDue } from "../src/seasons";
 import type { Env } from "../src/env";
 
 const MILLION = 1_000_000;
@@ -223,5 +224,19 @@ describe("leagues", () => {
     expect(() => parseLeagueName("   ")).toThrow(HttpError);
     expect(() => parseLeagueName("x".repeat(41))).toThrow(HttpError);
     expect(() => parseLeagueName("a\u0007b")).toThrow(HttpError);
+  });
+});
+
+describe("seasons", () => {
+  const at = (day: string) => Date.parse(day + "T12:00:00Z");
+  it("starts in December 2026 and saves each one on the 3rd of the next month", () => {
+    expect(seasonsDue(at("2026-12-20"))).toEqual([]);
+    expect(seasonsDue(at("2027-01-02"))).toEqual([]);
+    expect(seasonsDue(at("2027-01-03"))).toEqual(["2026-12"]);
+    expect(seasonsDue(at("2027-03-10"))).toEqual(["2026-12", "2027-01", "2027-02"]);
+  });
+  it("rolls over the year", () => {
+    expect(nextMonth("2026-12")).toBe("2027-01");
+    expect(nextMonth("2027-09")).toBe("2027-10");
   });
 });

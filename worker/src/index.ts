@@ -11,6 +11,7 @@ import { parseUpload } from "./validate";
 import { DOWNLOADS, type DownloadTarget, downloadRedirect, homePage, joinPage, privacyPage } from "./pages";
 import { createLeague, joinLeague, leaveLeague, myLeagues, parseInviteCode, parseLeagueName, renameLeague, requireMember } from "./leagues";
 import { clientUpdates } from "./updates";
+import { finalizeSeasons, seasonsOf } from "./seasons";
 
 const MAX_UPLOAD_BYTES = 512 * 1024;
 const PUBLIC_TTL_S = 60;
@@ -29,7 +30,7 @@ const JOIN_PATH = /^\/join\/([A-Za-z0-9-]{1,20})$/;
 const MAX_AVATAR_REQUEST_BYTES = 100 * 1024;
 const KNOWN_PATHS = [
   "/v1/health", "/v1/pricing", "/v1/updates", "/v1/leaderboard", "/v1/countries", "/v1/auth/device", "/v1/auth/token", "/v1/auth/logout",
-  "/v1/me", "/v1/me/avatar", "/v1/me/merge", "/v1/usage", "/v1/leagues", "/v1/leagues/join",
+  "/v1/me", "/v1/me/avatar", "/v1/me/merge", "/v1/me/seasons", "/v1/usage", "/v1/leagues", "/v1/leagues/join",
 ];
 
 async function limit(limiter: RateLimiter, key: string): Promise<void> {
@@ -160,6 +161,11 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         },
         ...mine,
       });
+    }
+
+    case "GET /v1/me/seasons": {
+      const user = await signedIn(request, env, nowMs);
+      return json({ seasons: await seasonsOf(env, user.id) });
     }
 
     case "PATCH /v1/me": {
@@ -320,7 +326,8 @@ export default {
   },
 
   async scheduled(_event, env, ctx): Promise<void> {
-    ctx.waitUntil(cleanUp(env, Date.now()));
+    const nowMs = Date.now();
+    ctx.waitUntil(Promise.all([cleanUp(env, nowMs), finalizeSeasons(env, nowMs)]));
   },
 } satisfies ExportedHandler<Env>;
 
