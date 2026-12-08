@@ -4,7 +4,7 @@ import { deleteAccount, endSession, parseProvider, pollDeviceFlow, providersOf, 
 import { DAY_MS, dayStartMs, type PeriodKind, utcDay } from "./dates";
 import type { Env, RateLimiter } from "./env";
 import { HttpError, errorResponse, json, readJson } from "./http";
-import { type Board, METRICS, type Metric, countries, leaderboard, leagueBoard, profile, standing } from "./leaderboard";
+import { type Board, METRICS, type Metric, countries, leaderboard, leagueBoard, lifetime, profile, standing } from "./leaderboard";
 import { FAMILIES, PRICING, PRICING_VERSION, PROVIDERS } from "./pricing";
 import { countryOf, saveUpload } from "./usage";
 import { parseUpload } from "./validate";
@@ -160,6 +160,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const user = await signedIn(request, env, nowMs);
       const { kind, metric, day, board, country } = rankingQuery(url, nowMs);
       const mine = await standing(env, user.id, kind, metric, day, board, country);
+      // Only the account call the clients make after each upload asks for the total of every month.
+      const total = url.searchParams.has("lifetime") ? { lifetime: await lifetime(env, user.id) } : {};
       return json({
         user: {
           login: user.login, login_source: user.login_source, avatar_url: avatarUrlOf(url.origin, user),
@@ -171,6 +173,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
           avatar: user.avatar_choice, has_custom_avatar: user.has_custom_avatar,
         },
         ...mine,
+        ...total,
       });
     }
 

@@ -222,6 +222,18 @@ export async function countries(env: Env, kind: PeriodKind, day: string) {
  * The signed-in user's totals and rank, over everyone or over one country's board. Rank is null when the
  * user has nothing in this metric, or is not on that country's board (it lists only people showing their flag).
  */
+/**
+ * Everything the user has uploaded, from the months kept for good (daily rows go after 400 days, months stay): tokens,
+ * estimated cost and the first month with usage. Uploads reach back about 40 days before an account's first upload.
+ */
+export async function lifetime(env: Env, userId: number) {
+  const row = await env.DB.prepare(
+    `SELECT COALESCE(SUM(tokens), 0) AS tokens, COALESCE(SUM(cost_micros), 0) AS cost_micros, MIN(substr(period, 2)) AS since
+     FROM period_totals WHERE user_id = ?1 AND period GLOB 'm[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND tokens > 0`,
+  ).bind(userId).first<{ tokens: number; cost_micros: number; since: string | null }>();
+  return { tokens: row?.tokens ?? 0, cost_usd: (row?.cost_micros ?? 0) / 1e6, since: row?.since ?? null };
+}
+
 export async function standing(
   env: Env, userId: number, kind: PeriodKind, metric: Metric, day: string, board: Board = "all", country: string | null = null,
 ) {
