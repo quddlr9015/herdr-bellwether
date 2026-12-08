@@ -88,7 +88,7 @@ export const SITE_COPY = {
   compact: ["Smaller installer", "크기가 작은 설치 파일", "小さいインストーラー", "体积较小的安装包"],
   macWinNote: ["The Mac apps are signed and notarized by Apple. Windows may show a warning when you first open the unsigned installer.", "Mac 앱은 Apple 서명과 공증을 받았습니다. Windows 설치 파일은 아직 서명되지 않아 처음 실행할 때 경고가 표시될 수 있어요.", "Mac版はAppleの署名と公証を受けています。Windows版のインストーラーは未署名のため、初回実行時に警告が表示される場合があります。", "Mac 应用已通过 Apple 签名和公证。Windows 安装包尚未签名，首次运行时可能出现警告。"],
   linuxNote: ["For Linux, make the AppImage executable (chmod +x). The tray icon needs a desktop with system tray support, such as GNOME with AppIndicator.", "Linux에서 AppImage에 실행 권한을 주세요(chmod +x). 트레이 아이콘을 보려면 GNOME의 AppIndicator처럼 시스템 트레이를 지원하는 환경이 필요합니다.", "LinuxではAppImageに実行権限を付けてください（chmod +x）。トレイアイコンにはGNOMEのAppIndicatorなど、システムトレイのサポートが必要です。", "在 Linux 上，请为 AppImage 添加执行权限（chmod +x）。托盘图标需要桌面环境支持系统托盘，例如启用了 AppIndicator 的 GNOME。"],
-  integrations: ["Also available for {orca} and {herdr}. All versions share one account and leaderboard.", "{orca}와 {herdr}에서도 쓸 수 있어요. 계정과 랭킹은 모든 버전에서 공유합니다.", "{orca}と{herdr}でも使えます。アカウントとランキングは共通です。", "也可以在 {orca} 和 {herdr} 中使用。所有版本共享账号和排行榜。"],
+  integrations: ["Also available as a {herdr} mod, on the same account and leaderboard.", "{herdr} 모드로도 쓸 수 있고, 계정과 랭킹은 같아요.", "{herdr} のモッドとしても使え、アカウントとランキングは共通です。", "也可作为 {herdr} 模组使用，账号和排行榜相同。"],
   privacy: ["Privacy policy", "개인정보 처리방침", "プライバシーポリシー", "隐私政策"],
   release: ["Release notes", "릴리스 노트", "リリースノート", "版本说明"],
 } as const;

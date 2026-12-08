@@ -214,9 +214,7 @@ export async function homePage(locale: SiteLocale, negotiated = false): Promise<
     `<div class="tier"><img src="${DOCS_URL}/tiers/${id}.png" alt="" width="104" height="104" loading="lazy"><b lang="en">${name}</b><span class="num">${top || "&nbsp;"}</span></div>`).join("");
   const point = (title: Parameters<typeof siteText>[1], description: Parameters<typeof siteText>[1]) =>
     `<li><b>${t(title)}</b><span>${t(description)}</span></li>`;
-  const integrations = t("integrations")
-    .replace("{orca}", '<a href="https://github.com/quddlr9015/ai-token-ranking">Orca</a>')
-    .replace("{herdr}", '<a href="https://github.com/quddlr9015/herdr-bellwether">Herdr</a>');
+  const integrations = t("integrations").replace("{herdr}", '<a href="https://github.com/quddlr9015/herdr-bellwether">Herdr</a>');
 
   return new Response(`<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${t("title")}</title>
@@ -293,7 +291,7 @@ ${link("deb-arm64", "Debian / Ubuntu ARM", ".deb")}
 
 export const privacyPage = () => page("League of Tokens privacy policy", `
 <h1>Privacy policy</h1>
-<p>League of Tokens (the macOS, Windows and Linux app, the Orca plugin, the Herdr mod and this server) collects only what the leaderboards need.</p>
+<p>League of Tokens (the macOS, Windows and Linux app, the Herdr mod, the discontinued Orca plugin and this server) collects only what the leaderboards need.</p>
 <h2>What is collected</h2>
 <ul>
 <li>After you sign in, every 10 minutes: token counts per AI model and UTC day, a keyed hash of the ids of commits you authored (unless you turn commit sharing off), and a random id for each machine. Prompts, code, file names, repository names and paths are never sent.</li>
@@ -310,7 +308,7 @@ export const privacyPage = () => page("League of Tokens privacy policy", `
 <h2>Contact</h2>
 <p>kohana.manage@gmail.com</p>`, SITE_ORIGIN + "/privacy");
 
-/** Where an invite link lands: the code, and how to join with it from the app, the Orca plugin or the Herdr mod. */
+/** Where an invite link lands: the code, and how to join with it from the app or the Herdr mod. */
 export function joinPage(raw: string): Response {
   let code: string;
   try {
@@ -325,7 +323,7 @@ export function joinPage(raw: string): Response {
 <p>League of Tokens ranks AI coding token usage. A league is a private board for the people in it.</p>
 <p style="font:700 34px/1.2 ui-monospace,Menlo,monospace;letter-spacing:3px;margin:24px 0">${shown}</p>
 <ol>
-<li><a href="/#downloads">Get League of Tokens</a> for Mac, Windows or Linux, or for <a href="https://github.com/quddlr9015/ai-token-ranking">Orca</a>, and sign in.</li>
+<li><a href="/#downloads">Get League of Tokens</a> for Mac, Windows or Linux, and sign in.</li>
 <li>Open <b>Ranking</b>, choose <b>Leagues</b>, then <b>Join with a code</b>.</li>
 <li>Enter the code above, or paste this page's link.</li>
 </ol>`, undefined, true);
