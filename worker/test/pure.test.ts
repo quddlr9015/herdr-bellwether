@@ -9,7 +9,7 @@ import { parseUpload } from "../src/validate";
 import { checkLogin, loginSeed, mergeSource, mergeToken } from "../src/accounts";
 import { googleIdentity } from "../src/auth";
 import { newInviteCode, parseInviteCode, parseLeagueName } from "../src/leagues";
-import { nextMonth, seasonsDue } from "../src/seasons";
+import { nextMonth, readable, seasonsDue, thresholdsFrom, tierByPlace, tierOf } from "../src/seasons";
 import type { Env } from "../src/env";
 
 const MILLION = 1_000_000;
@@ -229,6 +229,34 @@ describe("leagues", () => {
 
 describe("seasons", () => {
   const at = (day: string) => Date.parse(day + "T12:00:00Z");
+  it("rounds thresholds to readable numbers", () => {
+    expect(readable(329_000_000)).toBe(300_000_000);
+    expect(readable(1_596_000_000)).toBe(1_500_000_000);
+    expect(readable(9_506_000_000)).toBe(10_000_000_000);
+    expect(readable(0)).toBe(0);
+  });
+  it("sets each tier's threshold from the lowest place it reached, rising", () => {
+    // 100 people with 100M, 99M, ... 1M tokens: Bronze's lowest place is 88th (13M), Diamond's 12th (89M, which rounds
+    // to Emerald's 80M and so moves up to the next readable number).
+    const tokens = Array.from({ length: 100 }, (_, index) => (100 - index) * MILLION);
+    expect(thresholdsFrom(tokens)).toEqual([0, 12 * MILLION, 30 * MILLION, 50 * MILLION, 60 * MILLION, 80 * MILLION, 100 * MILLION]);
+    // Everyone alike still leaves every tier above the one before.
+    const same = thresholdsFrom(Array(40).fill(5 * MILLION));
+    expect(same.slice(1).every((value, index) => value > same[index]!)).toBe(true);
+  });
+  it("gives tiers by tokens up to Diamond and by place above it", () => {
+    const thresholds = [0, 300, 800, 1500, 2500, 4000, 10000];
+    expect(tierOf(1, 90, 100, thresholds)).toBe(0);
+    expect(tierOf(1600, 80, 100, thresholds)).toBe(3);
+    expect(tierOf(10000, 20, 100, thresholds)).toBe(6);
+    expect(tierOf(10000, 6, 100, thresholds)).toBe(7);
+    expect(tierOf(10000, 1, 100, thresholds)).toBe(9);
+    // A top place without Diamond's tokens stays below Master.
+    expect(tierOf(5000, 1, 100, thresholds)).toBe(5);
+    // Without thresholds, place alone, as in December 2026.
+    expect(tierOf(1, 50, 100, null)).toBe(tierByPlace(50, 100));
+    expect(tierByPlace(50, 100)).toBe(3);
+  });
   it("starts in December 2026 and saves each one on the 3rd of the next month", () => {
     expect(seasonsDue(at("2026-12-20"))).toEqual([]);
     expect(seasonsDue(at("2027-01-02"))).toEqual([]);

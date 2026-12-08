@@ -2,6 +2,7 @@ import { DAY_MS, type PeriodKind, dayStartMs, periodOf, utcDay } from "./dates";
 import { avatarUrlOf } from "./avatars";
 import type { Env } from "./env";
 import type { Family } from "./pricing";
+import { thresholdsOf } from "./seasons";
 
 /** "all", or one model family. Family boards have no commits (a commit belongs to no one model). */
 export type Board = "all" | Family;
@@ -103,6 +104,8 @@ export async function leaderboard(
     participants: (count?.results?.[0] as { participants: number } | undefined)?.participants ?? 0,
     countries: (flagged?.results ?? []) as CountryCount[],
     entries: rows.map(entryOf(origin)),
+    // A month is a season: its token thresholds for Iron to Diamond, or null when it goes by place alone.
+    thresholds: kind === "month" ? await thresholdsOf(env, period.from.slice(0, 7)) : null,
   };
 }
 
