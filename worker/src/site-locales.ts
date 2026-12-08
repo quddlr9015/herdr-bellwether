@@ -80,7 +80,7 @@ export const SITE_COPY = {
   choice: ["Your choice", "공개 범위 설정", "公開範囲の設定", "公开范围设置"],
   choiceText: ["Hide your flag or opt out of the public leaderboard at any time.", "언제든 국기 표시를 끄거나 공개 랭킹에 참여하지 않도록 설정할 수 있어요.", "国旗を非表示にしたり、公開ランキングから外れたりできます。", "你可随时隐藏国旗或退出公开排行榜。"],
   tiersTitle: ["From Iron to Challenger", "아이언부터 챌린저까지", "アイアンからチャレンジャーまで", "从黑铁到王者"],
-  tiersSub: ["Each month is a season. Your tier comes from your global rank: Gold is the top 50%, Challenger the top 1%. Season results are saved on the third day of the following month.", "매달 새 시즌이 열리고 전 세계 순위에 따라 티어가 정해집니다. 골드는 상위 50%, 챌린저는 상위 1%예요. 시즌 결과는 다음 달 3일에 확정됩니다.", "毎月が新しいシーズン。世界順位でティアが決まり、ゴールドは上位50%、チャレンジャーは上位1%です。結果は翌月3日に確定します。", "每月开启一个新赛季，段位取决于全球排名：黄金为前 50%，王者为前 1%。赛季结果在次月 3 日保存。"],
+  tiersSub: ["Each month is a season. December 2026 ranks by global place: Gold is the top 50%, Challenger the top 1%. From January, Iron to Diamond come from passing token thresholds set from the season before, and Master and up from the top 6, 3 and 1%. Season results are saved on the third day of the following month.", "매달 새 시즌이 열려요. 2026년 12월 시즌은 전 세계 순위로 정해져요. 골드는 상위 50%, 챌린저는 상위 1%예요. 1월부터 아이언~다이아몬드는 지난 시즌 사용량으로 정한 토큰 기준을 넘으면 오르고, 마스터 이상은 상위 6%, 3%, 1%로 정해져요. 시즌 결과는 다음 달 3일에 확정됩니다.", "毎月が新しいシーズン。2026年12月は世界順位で決まり、ゴールドは上位50%、チャレンジャーは上位1%です。1月からはアイアン〜ダイヤモンドが前シーズンの利用量から決まるトークン基準で、マスター以上は上位6%・3%・1%で決まります。結果は翌月3日に確定します。", "每月开启一个新赛季。2026 年 12 月按全球排名：黄金为前 50%，王者为前 1%。从 1 月起，黑铁到钻石按上赛季用量定出的 token 标准晋级，大师及以上为前 6%、3%、1%。赛季结果在次月 3 日保存。"],
   macArm: ["Mac with Apple silicon", "Mac · Apple 칩", "Mac · Appleシリコン", "Mac · Apple 芯片"],
   macIntel: ["Mac with Intel", "Mac · Intel 칩", "Mac · Intel", "Mac · Intel 芯片"],
   m1: ["M1 and newer · DMG", "M1 이후 · DMG", "M1以降 · DMG", "M1 或更新 · DMG"],
