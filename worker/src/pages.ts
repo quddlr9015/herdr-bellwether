@@ -12,7 +12,7 @@ const DOCS_URL = `https://raw.githubusercontent.com/${APP_REPO}/main/docs`;
 const LOGO_URL = `${DOCS_URL}/logo.png`;
 /** The tiers as the app ranks them: each one's id, name and the share of the month's worldwide board it covers. */
 const TIERS = [
-  ["iron", "Iron", "100%"], ["bronze", "Bronze", "88%"], ["silver", "Silver", "70%"], ["gold", "Gold", "50%"], ["platinum", "Platinum", "35%"],
+  ["iron", "Iron", ""], ["bronze", "Bronze", "88%"], ["silver", "Silver", "70%"], ["gold", "Gold", "50%"], ["platinum", "Platinum", "35%"],
   ["emerald", "Emerald", "22%"], ["diamond", "Diamond", "12%"], ["master", "Master", "6%"], ["grandmaster", "Grandmaster", "3%"], ["challenger", "Challenger", "1%"],
 ] as const;
 
@@ -109,7 +109,7 @@ h2{font-size:44px;line-height:1.15;letter-spacing:-.03em;font-weight:900;margin:
 footer{padding:28px 0 48px;font-size:14px;color:var(--muted);display:flex;gap:18px;flex-wrap:wrap;border-top:1px solid var(--line)}
 .hero>div,.split>div{min-width:0}
 @media (max-width:900px){.hero,.split{grid-template-columns:minmax(0,1fr)}h1{font-size:48px}h2{font-size:34px}.ladder{grid-template-columns:repeat(5,1fr);row-gap:22px}.split .device{order:-1}}
-@media (max-width:600px){.wrap{padding:0 20px}header nav{display:none}.hero{padding:28px 0 56px;gap:40px}h1{font-size:40px}.lead{font-size:18px}section{padding:56px 0}h2{font-size:30px}.sub{font-size:17px}.tier b{font-size:12px}.tier span{font-size:15px}}
+@media (max-width:600px){.wrap{padding:0 20px}header nav{display:none}.hero .device{display:none}.hero{padding:28px 0 56px;gap:40px}h1{font-size:40px}.lead{font-size:18px}section{padding:56px 0}h2{font-size:30px}.sub{font-size:17px}.tier b{font-size:12px}.tier span{font-size:15px}}
 `;
 
 /** Points the main button at the visitor's own system, read from the browser. */
@@ -130,41 +130,45 @@ export async function homePage(): Promise<Response> {
   const link = (target: DownloadTarget, title: string, detail: string) =>
     `<a class="dl" href="/download/${target}"><b>${title}</b><span>${detail}</span></a>`;
   const ladder = TIERS.map(([id, name, top]) =>
-    `<div class="tier"><img src="${DOCS_URL}/tiers/${id}.png" alt="" loading="lazy"><b>${name}</b><span class="num">${top}</span></div>`).join("");
+    `<div class="tier"><img src="${DOCS_URL}/tiers/${id}.png" alt="" loading="lazy"><b>${name}</b><span class="num">${top || "&nbsp;"}</span></div>`).join("");
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>League of Tokens: ranked play for your AI coding tokens</title>
-<meta name="description" content="A game-style record for every AI you code with: monthly tiers from Iron to Challenger, daily placements, leagues with friends, and a worldwide leaderboard. For Mac, Windows and Linux.">
-<meta property="og:title" content="League of Tokens"><meta property="og:description" content="Climb from Iron to Challenger with the tokens you spend on Claude Code, Codex and more.">
-<meta property="og:image" content="${DOCS_URL}/site-record.jpg">
+<title>League of Tokens: AI coding usage, cost and leaderboards</title>
+<meta name="description" content="Tokens and cost for every AI you code with, in your menu bar: today, this week, this month and the last 30 days by model, with a worldwide leaderboard, private leagues and monthly tiers. For Mac, Windows and Linux.">
+<meta property="og:title" content="League of Tokens"><meta property="og:description" content="See what your AI coding costs, and where you stand among everyone else.">
+<meta property="og:image" content="${DOCS_URL}/site-usage.jpg">
 <link rel="icon" href="${LOGO_URL}">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@800&display=swap" rel="stylesheet">
 <style>${HOME_STYLE}</style></head><body>
 <div class="wrap">
-<header><img src="${LOGO_URL}" alt="">League of Tokens<nav><a href="#tiers">Tiers</a><a href="#leagues">Leagues</a><a href="#downloads">Downloads</a><a href="https://github.com/${APP_REPO}">GitHub</a></nav></header>
+<header><img src="${LOGO_URL}" alt="">League of Tokens<nav><a href="#usage">Usage</a><a href="#ranking">Ranking</a><a href="#tiers">Tiers</a><a href="#downloads">Downloads</a></nav></header>
 <div class="hero"><div>
-<span class="eyebrow">Season ranked · resets every month</span>
-<h1>Ranked play for your <em>AI tokens</em></h1>
-<p class="lead">Every token you spend in Claude Code, Codex, OpenCode, Gemini CLI or Qwen Code counts. Climb a monthly ladder from Iron to Challenger, keep a daily record, and see where you stand worldwide.</p>
+<span class="eyebrow">For Claude Code, Codex, OpenCode, Gemini CLI and Qwen Code</span>
+<h1>See what your AI coding <em>really</em> costs</h1>
+<p class="lead">League of Tokens sits in your menu bar and reads your coding agents' logs: tokens and cost for today, this week and this month, which models you lean on, and where you stand among everyone else.</p>
 <a id="primary" class="primary" href="/download/mac-arm64"><span>Download for Mac</span></a>
 <div class="meta">${version}Free · <a href="#downloads">Intel Mac, Windows, Linux and other downloads</a></div>
-</div><div class="device"><img src="${DOCS_URL}/site-record.jpg" alt="League of Tokens record: a Diamond tier, third place this month, and the last 20 days"></div></div>
-<section id="tiers"><h2>From Iron to <em>Challenger</em></h2>
-<p class="sub">Your tier is your place on this month's worldwide board. Gold is the top half, Challenger the top 1%. A new season starts on the 1st.</p>
-<div class="ladder">${ladder}</div></section>
-<section id="leagues"><div class="split"><div class="device"><img src="${DOCS_URL}/site-days.jpg" alt="A day of the record, opened to that day's full ranking" loading="lazy"></div><div>
-<h2>A record for <em>every day</em></h2>
-<p class="sub">Each day is a match. See where you placed, who beat you, and your streaks.</p>
+</div><div class="device"><img src="${DOCS_URL}/site-usage.jpg" alt="The Usage tab: today, this week and this month in cost and tokens"></div></div>
+<section id="usage"><div class="split"><div class="device"><img src="${DOCS_URL}/site-chart.jpg" alt="The last 30 days as a bar a day split by AI, and the most used models" loading="lazy"></div><div>
+<h2>Know <em>what you use</em></h2>
+<p class="sub">Your usage, worked out on your own machine from the logs your agents already keep.</p>
 <ul class="points">
-<li><b>Daily placements</b><span>Blue for days in the top half, red for the rest, with the day's full ranking one click away.</span></li>
-<li><b>Rivals</b><span>Head-to-head records against the people closest to you.</span></li>
-<li><b>Leagues with friends</b><span>Make a private league, send the invite link, and rank just each other.</span></li>
+<li><b>Cost and tokens</b><span>Today, this week and this month at a glance, priced per model.</span></li>
+<li><b>The last 30 days</b><span>A bar a day, split by AI, so a heavy week stands out.</span></li>
+<li><b>Your models</b><span>Which models you use most, and what share of your spend each one takes.</span></li>
 </ul></div></div></section>
-<section><div class="split"><div>
-<h2>Tokens and <em>cost</em>, side by side</h2>
-<p class="sub">The ranking shows everyone's tokens and estimated spend, by person, by country and inside your leagues. Only daily totals leave your machine: never prompts, code or file names.</p>
-</div><div class="device"><img src="${DOCS_URL}/site-league.jpg" alt="A private league's ranking with tier emblems" loading="lazy"></div></div></section>
+<section id="ranking"><div class="split"><div>
+<h2>See <em>where you stand</em></h2>
+<p class="sub">Sign in and your daily totals join the leaderboard. Only totals leave your machine: never prompts, code or file names.</p>
+<ul class="points">
+<li><b>Worldwide and by country</b><span>Rank by tokens or commits, by day, week or month, and see every country on a world map.</span></li>
+<li><b>Leagues with friends</b><span>Make a private league, send the invite link, and rank just each other.</span></li>
+<li><b>Your choice</b><span>Stay off the public board, or hide your flag, whenever you like.</span></li>
+</ul></div><div class="device"><img src="${DOCS_URL}/site-ranking.jpg" alt="The monthly ranking with tier emblems, tokens and cost" loading="lazy"></div></div></section>
+<section id="tiers"><h2>From Iron to <em>Challenger</em></h2>
+<p class="sub">Each month is a season, and your place on the worldwide board sets your tier: Gold is the top half, Challenger the top 1%. Seasons began in December 2026, and each one is saved for good on the 3rd of the next month.</p>
+<div class="ladder">${ladder}</div></section>
 <section id="downloads"><h2>Downloads</h2><div class="grid">
 ${link("mac-arm64", "Mac with Apple silicon", "M1 and newer · DMG")}
 ${link("mac-x64", "Mac with Intel", "DMG")}
