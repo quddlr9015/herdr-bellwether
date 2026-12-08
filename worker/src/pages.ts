@@ -187,7 +187,9 @@ export async function homePage(locale: SiteLocale, negotiated = false): Promise<
   const t = (key: Parameters<typeof siteText>[1]) => htmlText(siteText(locale, key));
   const version = release ? `${t("version")} ${htmlText(release.version)} · ` : "";
   const canonical = canonicalOf(locale);
-  const image = `${DOCS_URL}/site-usage.jpg`;
+  // Pictures of the app in the page's own language.
+  const picture = (name: string) => `${DOCS_URL}/site-${name}-${locale.toLowerCase()}.jpg`;
+  const image = picture("usage");
   const alternatives = SITE_LOCALES.map((other) => `<link rel="alternate" hreflang="${other}" href="${canonicalOf(other)}">`).join("\n");
   const socialAlternatives = SITE_LOCALES.filter((other) => other !== locale).map((other) =>
     `<meta property="og:locale:alternate" content="${SOCIAL_LOCALES[other]}">`).join("\n");
@@ -251,7 +253,7 @@ ${socialAlternatives}
 <a id="primary" class="primary" href="#downloads" data-mac="${t("mac")}" data-windows="${t("windows")}" data-linux="${t("linux")}">${t("other")}</a>
 <div class="meta">${version}${t("free")} · <a href="#downloads">${t("other")}</a></div>
 </div><div class="device"><img src="${image}" alt="${t("heroAlt")}" width="800" height="1280" fetchpriority="high"></div></div>
-<section id="usage"><div class="split"><div class="device"><img src="${DOCS_URL}/site-chart.jpg" alt="${t("chartAlt")}" width="800" height="1280" loading="lazy"></div><div>
+<section id="usage"><div class="split"><div class="device"><img src="${picture("chart")}" alt="${t("chartAlt")}" width="800" height="1280" loading="lazy"></div><div>
 <h2>${t("usageTitle")}</h2>
 <p class="sub">${t("usageSub")}</p>
 <ul class="points">${point("cost", "costText")}${point("month", "monthText")}${point("models", "modelsText")}</ul>
@@ -260,7 +262,7 @@ ${socialAlternatives}
 <h2>${t("rankTitle")}</h2>
 <p class="sub">${t("rankSub")}</p>
 <ul class="points">${point("world", "worldText")}${point("private", "privateText")}${point("choice", "choiceText")}</ul>
-</div><div class="device"><img src="${DOCS_URL}/site-ranking.jpg" alt="${t("rankAlt")}" width="800" height="1280" loading="lazy"></div></div></section>
+</div><div class="device"><img src="${picture("ranking")}" alt="${t("rankAlt")}" width="800" height="1280" loading="lazy"></div></div></section>
 <section id="tiers"><h2>${t("tiersTitle")}</h2><p class="sub">${t("tiersSub")}</p>
 <div class="ladder">${ladder}</div></section>
 <section id="downloads"><h2>${t("downloads")}</h2><div class="grid">
