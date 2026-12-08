@@ -177,7 +177,10 @@ describe("accounts", () => {
     expect(checkLogin("नमस्ते")).toBe("नमस्ते");
     // A login typed decomposed (as macOS file names are) is stored composed.
     expect(checkLogin("현".normalize("NFD") + "수")).toBe("현수");
-    for (const bad of ["a", "-ada", "ada-", "ada_l", "a b", "a".repeat(40), "ab😀", "ab\u200d", 7]) expect(() => checkLogin(bad)).toThrow(HttpError);
+    expect(checkLogin("ada_l")).toBe("ada_l");
+    expect(checkLogin("Ada Lovelace")).toBe("Ada Lovelace");
+    expect(checkLogin("비브르 개발자")).toBe("비브르 개발자");
+    for (const bad of ["a", "-ada", "ada-", "_ada", "ada_", " ada", "ada ", "a  b", "a\tb", "a".repeat(40), "ab😀", "ab\u200d", 7]) expect(() => checkLogin(bad)).toThrow(HttpError);
   });
 
   it("makes a login seed from a name or email local part", () => {

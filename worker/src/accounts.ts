@@ -8,14 +8,15 @@ import { refreshTotals } from "./usage";
  * Logins are 2 to 39 letters (of any language), digits and hyphens, starting and ending with a letter or digit.
  * Marks are allowed after the first character, for scripts such as Hindi and Thai that write vowels with them.
  */
-const LOGIN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}-]{0,37}[\p{L}\p{M}\p{N}]$/u;
+/** 2 to 39 letters in any language, digits, hyphens, underscores and single spaces, starting and ending with a letter or digit. */
+const LOGIN = /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}_-]| (?! )){0,37}[\p{L}\p{M}\p{N}]$/u;
 const MERGE_TOKEN_MS = 10 * 60 * 1000;
 
 /** Checks a login in its composed (NFC) form, so the same name typed on different systems is one login. */
 export function checkLogin(value: unknown): string {
   const login = typeof value === "string" ? value.normalize("NFC") : "";
   if (!LOGIN.test(login)) {
-    throw new HttpError(400, "bad_login", "Use 2 to 39 letters, digits or hyphens, starting and ending with a letter or digit.");
+    throw new HttpError(400, "bad_login", "Use 2 to 39 letters, digits, hyphens, underscores or single spaces, starting and ending with a letter or digit.");
   }
   return login;
 }
