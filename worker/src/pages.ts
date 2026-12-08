@@ -21,7 +21,8 @@ const TIERS = [
 export const DOWNLOADS = {
   "mac-arm64": "-mac-arm64.dmg",
   "mac-x64": "-mac-x64.dmg",
-  win: "-win.exe",
+  // Links made when one installer held both x64 and ARM; the app has one installer per processor since 1.7.0.
+  win: "-win-x64.exe",
   "win-x64": "-win-x64.exe",
   "win-arm64": "-win-arm64.exe",
   "linux-x64": "-linux-x86_64.AppImage",
@@ -143,8 +144,14 @@ for (const link of document.querySelectorAll('[data-site-language]')) {
   const isMobile = /Android|iPhone|iPad|iPod/i.test(ua) || (/Mac/i.test(ua) && navigator.maxTouchPoints > 1);
   if (isMobile) return;
   if (/Windows/i.test(ua)) {
-    button.href = '/download/win';
+    button.href = '/download/win-x64';
     button.textContent = button.dataset.windows;
+    const data = navigator.userAgentData;
+    if (!data || typeof data.getHighEntropyValues !== 'function') return;
+    try {
+      const { architecture } = await data.getHighEntropyValues(['architecture']);
+      if (architecture === 'arm') button.href = '/download/win-arm64';
+    } catch { /* The x64 installer runs on Windows on ARM too. */ }
   } else if (/Linux/i.test(ua)) {
     button.href = '#download-linux';
     button.textContent = button.dataset.linux;
@@ -266,9 +273,8 @@ ${socialAlternatives}
 <section id="downloads"><h2>${t("downloads")}</h2><div class="grid">
 ${link("mac-arm64", t("macArm"), t("m1"), "download-mac")}
 ${link("mac-x64", t("macIntel"), "DMG")}
-${link("win", "Windows", t("combined"))}
-${link("win-x64", "Windows x64", t("compact"))}
-${link("win-arm64", "Windows ARM", t("compact"))}
+${link("win-x64", "Windows x64", t("installer"))}
+${link("win-arm64", "Windows ARM", t("installer"))}
 ${link("linux-x64", "Linux x64", "AppImage", "download-linux")}
 ${link("linux-arm64", "Linux ARM", "AppImage")}
 ${link("deb-x64", "Debian / Ubuntu x64", ".deb")}
