@@ -8,7 +8,8 @@ import { type Board, METRICS, type Metric, countries, leaderboard, leagueBoard, 
 import { FAMILIES, PRICING, PRICING_VERSION, PROVIDERS } from "./pricing";
 import { countryOf, saveUpload } from "./usage";
 import { parseUpload } from "./validate";
-import { DOWNLOADS, type DownloadTarget, downloadRedirect, homePage, joinPage, privacyPage } from "./pages";
+import { DOWNLOADS, type DownloadTarget, downloadRedirect, homePage, joinPage, privacyPage, robotsPage, sitemapPage } from "./pages";
+import { localePath, pathLocale, preferredSiteLocale } from "./site-locales";
 import { createLeague, joinLeague, leaveLeague, myLeagues, parseInviteCode, parseLeagueName, renameLeague, requireMember } from "./leagues";
 import { clientUpdates } from "./updates";
 import { finalizeSeasons, seasonsOf } from "./seasons";
@@ -88,12 +89,22 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   const nowMs = Date.now();
   const endpoint = `${request.method} ${url.pathname}`;
 
-  switch (endpoint) {
-    case "GET /":
-      return homePage();
+  if (request.method === "GET" || request.method === "HEAD") {
+    const locale = pathLocale(url.pathname);
+    let page: Response | undefined;
+    if (url.pathname === "/") page = await homePage(preferredSiteLocale(request.headers), true);
+    else if (locale) {
+      const canonicalPath = localePath(locale);
+      page = url.pathname === canonicalPath
+        ? await homePage(locale)
+        : Response.redirect(new URL(canonicalPath + url.search, url).href, 308);
+    } else if (url.pathname === "/privacy") page = privacyPage();
+    else if (url.pathname === "/robots.txt") page = robotsPage();
+    else if (url.pathname === "/sitemap.xml") page = sitemapPage();
+    if (page) return request.method === "HEAD" ? new Response(null, page) : page;
+  }
 
-    case "GET /privacy":
-      return privacyPage();
+  switch (endpoint) {
 
     case "GET /v1/health":
       // Clients check `providers` before sending rows from newer tools, so an older server keeps taking their uploads.
