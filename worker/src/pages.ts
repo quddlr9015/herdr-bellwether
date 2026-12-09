@@ -257,8 +257,8 @@ ${socialAlternatives}
 <p class="lead">${t("lead")}</p>
 <a id="primary" class="primary" href="#downloads" data-mac="${t("mac")}" data-windows="${t("windows")}" data-linux="${t("linux")}">${t("other")}</a>
 <div class="meta">${version}${t("free")} · <a href="#downloads">${t("other")}</a></div>
-</div><div class="device"><img src="${image}" alt="${t("heroAlt")}" width="800" height="1280" fetchpriority="high"></div></div>
-<section id="usage"><div class="split"><div class="device"><img src="${picture("chart")}" alt="${t("chartAlt")}" width="800" height="1280" loading="lazy"></div><div>
+</div><div class="device"><img src="${image}" alt="${t("heroAlt")}" width="800" height="1640" fetchpriority="high"></div></div>
+<section id="usage"><div class="split"><div class="device"><img src="${picture("chart")}" alt="${t("chartAlt")}" width="800" height="1640" loading="lazy"></div><div>
 <h2>${t("usageTitle")}</h2>
 <p class="sub">${t("usageSub")}</p>
 <ul class="points">${point("cost", "costText")}${point("month", "monthText")}${point("models", "modelsText")}</ul>
@@ -267,7 +267,7 @@ ${socialAlternatives}
 <h2>${t("rankTitle")}</h2>
 <p class="sub">${t("rankSub")}</p>
 <ul class="points">${point("world", "worldText")}${point("private", "privateText")}${point("choice", "choiceText")}</ul>
-</div><div class="device"><img src="${picture("ranking")}" alt="${t("rankAlt")}" width="800" height="1280" loading="lazy"></div></div></section>
+</div><div class="device"><img src="${picture("ranking")}" alt="${t("rankAlt")}" width="800" height="1640" loading="lazy"></div></div></section>
 <section id="tiers"><h2>${t("tiersTitle")}</h2><p class="sub">${t("tiersSub")}</p>
 <div class="ladder">${ladder}</div></section>
 <section id="downloads"><h2>${t("downloads")}</h2><div class="grid">

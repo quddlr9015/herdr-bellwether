@@ -39,6 +39,15 @@ export function checkLogin(value: unknown): string {
  */
 export const loginKey = (login: string) => login.normalize("NFKC").toLowerCase().replace(/\s+/g, " ");
 
+/** Logins kept for one account (by login key, so other cases and full-width letters are kept too): the maker's. */
+const RESERVED_LOGINS: Record<string, number> = { "비브르": 68423627, bivr: 68423627 };
+
+/** Whether a login is kept for an account other than userId (0 for an account not made yet). */
+const reservedFromOthers = (login: string, userId: number) => {
+  const owner = RESERVED_LOGINS[loginKey(login)];
+  return owner !== undefined && owner !== userId;
+};
+
 /** A login-shaped version of a name or email local part, as the start of a new account's login. */
 export function loginSeed(text: string): string {
   const words = text.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
@@ -47,6 +56,7 @@ export function loginSeed(text: string): string {
 }
 
 async function loginTaken(env: Env, login: string, exceptUserId = 0): Promise<boolean> {
+  if (reservedFromOthers(login, exceptUserId)) return true;
   const row = await env.DB.prepare("SELECT 1 AS taken FROM users WHERE login_key = ?1 AND id != ?2").bind(loginKey(login), exceptUserId).first();
   return row !== null;
 }
@@ -99,7 +109,7 @@ export async function signInWith(env: Env, identity: Identity, nowMs: number) {
     userId = owner.user_id;
     const statements = [updateIdentity(env, identity), refreshAvatar(env, userId, nowMs)];
     // An account still named after its GitHub login follows a rename there, unless someone took the new name.
-    if (identity.provider === "github") {
+    if (identity.provider === "github" && !reservedFromOthers(identity.name, userId)) {
       statements.push(env.DB.prepare(
         `UPDATE users SET login = ?2, login_key = ?3 WHERE id = ?1 AND login_source = 'github'
            AND NOT EXISTS (SELECT 1 FROM users o WHERE o.login_key = ?3 AND o.id != ?1)`,
