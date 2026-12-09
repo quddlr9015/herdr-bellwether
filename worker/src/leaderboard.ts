@@ -42,9 +42,17 @@ interface TotalsRow extends Totals {
   previous_rank: number | null;
   /** The GitHub login of a linked GitHub sign-in, for a link to the GitHub profile; null for Google-only accounts. */
   github: string | null;
+  /** When any of the account's machines last uploaded, in ms; null before any upload. */
+  seen_at: number | null;
 }
 
 const present = (row: Totals) => ({ cost_usd: row.cost_micros / 1e6, tokens: row.tokens, commits: row.commits });
+
+/**
+ * A running app uploads today's totals every 10 minutes, even unchanged; an account that uploaded within this window
+ * has the app open now.
+ */
+const ONLINE_WINDOW_MS = 15 * 60 * 1000;
 
 /** One board line: its place from the row's position, which the query orders, after `offset` places. */
 const entryOf = (origin: string, offset = 0) => (row: TotalsRow, index: number) => ({
@@ -54,6 +62,7 @@ const entryOf = (origin: string, offset = 0) => (row: TotalsRow, index: number) 
   avatar_url: avatarUrlOf(origin, { id: row.user_id, ...row }),
   country: row.flag,
   github: row.github,
+  online: (row.seen_at ?? 0) > Date.now() - ONLINE_WINDOW_MS,
   ...present(row),
 });
 
@@ -80,7 +89,8 @@ function boardRows(env: Env, column: string, who: string, whoBindings: unknown[]
        WHERE t.period = ?2 AND ${who} AND t.${column} > 0)
      SELECT t.user_id, u.login, u.avatar_url, t.tokens, t.cost_micros, t.commits, before.place AS previous_rank,
        CASE WHEN ${FLAGGED} THEN u.country END AS flag, u.avatar_choice, u.avatar_version,
-       (SELECT i.name FROM identities i WHERE i.user_id = t.user_id AND i.provider = 'github' ORDER BY i.created_at LIMIT 1) AS github
+       (SELECT i.name FROM identities i WHERE i.user_id = t.user_id AND i.provider = 'github' ORDER BY i.created_at LIMIT 1) AS github,
+       (SELECT MAX(d.updated_at) FROM device_days d WHERE d.user_id = t.user_id) AS seen_at
      FROM period_totals t JOIN users u ON u.id = t.user_id LEFT JOIN before ON before.user_id = t.user_id
      WHERE t.period = ?1 AND ${who} AND t.${column} > 0
      ORDER BY t.${column} DESC, t.user_id ASC LIMIT ${limit} OFFSET ${offset}`,
