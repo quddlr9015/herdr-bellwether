@@ -128,7 +128,7 @@ export async function leaderboard(
 }
 
 /**
- * A league's board: its members with usage in the period, all of them, since a league is no bigger than the top 100.
+ * A league's board: its top 100 members with usage in the period, and the lines around yours however far down.
  * Members show here even when they keep off the public boards, because joining a league shows you to its members.
  * `mine` is the caller's totals and place, a place of null meaning no usage in this metric.
  */
@@ -139,20 +139,39 @@ export async function leagueBoard(
   const previous = previousPeriod(kind, day);
   const column = METRICS[metric];
   const members = `u.hidden = 0 AND t.user_id IN (SELECT user_id FROM league_members WHERE league_id = ?3)`;
-  const [top, own] = await env.DB.batch<TotalsRow | Totals>([
-    boardRows(env, column, members, [leagueId], keyOf(board, period.key), keyOf(board, previous.key), TOP, 0),
-    env.DB.prepare("SELECT tokens, cost_micros, commits FROM period_totals WHERE period = ?1 AND user_id = ?2").bind(keyOf(board, period.key), userId),
+  const key = keyOf(board, period.key);
+  const [top, own, count] = await env.DB.batch<TotalsRow | Totals | { participants: number }>([
+    boardRows(env, column, members, [leagueId], key, keyOf(board, previous.key), TOP, 0),
+    env.DB.prepare("SELECT tokens, cost_micros, commits FROM period_totals WHERE period = ?1 AND user_id = ?2").bind(key, userId),
+    env.DB.prepare(`SELECT COUNT(*) AS participants FROM period_totals t JOIN users u ON u.id = t.user_id WHERE t.period = ?1 AND ${members.replace("?3", "?2")} AND t.${column} > 0`)
+      .bind(key, leagueId),
   ]);
   const rows = (top?.results ?? []) as TotalsRow[];
-  const place = rows.findIndex((row) => row.user_id === userId);
   const totals = ((own?.results ?? [])[0] as Totals | undefined) ?? { tokens: 0, cost_micros: 0, commits: 0 };
+  const participants = (count?.results?.[0] as { participants: number } | undefined)?.participants ?? rows.length;
+  // Your place, counted when it is past the top 100, and the lines around it for the board's summary.
+  let rank: number | null = rows.findIndex((row) => row.user_id === userId) + 1 || null;
+  const value = totals[column];
+  if (rank === null && value > 0) {
+    const ahead = await env.DB.prepare(
+      `SELECT COUNT(*) AS ahead FROM period_totals t JOIN users u ON u.id = t.user_id
+       WHERE t.period = ?1 AND ${members.replace("?3", "?4")} AND t.user_id != ?3 AND (t.${column} > ?2 OR (t.${column} = ?2 AND t.user_id < ?3))`,
+    ).bind(key, value, userId, leagueId).first<{ ahead: number }>();
+    rank = (ahead?.ahead ?? 0) + 1;
+  }
+  let nearby: ReturnType<ReturnType<typeof entryOf>>[] = [];
+  if (rank !== null) {
+    const offset = Math.max(0, rank - 1 - AROUND);
+    const lines = await boardRows(env, column, members, [leagueId], key, keyOf(board, previous.key), AROUND * 2 + 1, offset).all<TotalsRow>();
+    nearby = (lines.results ?? []).map(entryOf(origin, offset));
+  }
   return {
     period,
     metric,
     family: board,
-    participants: rows.length,
+    participants,
     entries: rows.map(entryOf(origin)),
-    mine: { rank: place === -1 ? null : place + 1, ...present(totals) },
+    mine: { rank, ...present(totals), nearby },
   };
 }
 
