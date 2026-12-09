@@ -26,5 +26,6 @@
     { "name": "READ_LIMITER", "namespace_id": "48103", "simple": { "limit": 120, "period": 60 } }
   ],
   "triggers": { "crons": ["17 3 * * *"] },
-  "vars": { "GITHUB_CLIENT_ID": "Ov23li0QZfKZBDtvCKhq" }
+  // Desktop apps below APP_MIN_VERSION update now; with APP_FORCE_UPDATE they install it by themselves while their window is closed (src/updates.ts).
+  "vars": { "GITHUB_CLIENT_ID": "Ov23li0QZfKZBDtvCKhq", "APP_MIN_VERSION": "1.7.2", "APP_FORCE_UPDATE": "true" }
 }
