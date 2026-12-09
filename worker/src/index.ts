@@ -4,7 +4,7 @@ import { deleteAccount, endSession, parseProvider, pollDeviceFlow, providersOf, 
 import { DAY_MS, dayStartMs, type PeriodKind, utcDay } from "./dates";
 import type { Env, RateLimiter } from "./env";
 import { HttpError, errorResponse, json, readJson } from "./http";
-import { type Board, METRICS, type Metric, countries, leaderboard, leagueBoard, lifetime, profile, standing } from "./leaderboard";
+import { type Board, METRICS, type Metric, countries, leaderboard, leagueBoard, lifetime, profile, standing, PAGE } from "./leaderboard";
 import { FAMILIES, PRICING, PRICING_VERSION, PROVIDERS } from "./pricing";
 import { countryOf, saveUpload } from "./usage";
 import { parseUpload } from "./validate";
@@ -120,9 +120,12 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
 
     case "GET /v1/leaderboard": {
       const { kind, metric, day, board, country } = rankingQuery(url, nowMs);
-      const cacheUrl = `${url.origin}/v1/leaderboard?period=${kind}&metric=${metric}&date=${day}&family=${board}&country=${country ?? ""}`;
+      // A page of the board: offset is a multiple of 100, from 0 (the top).
+      const offset = Number(url.searchParams.get("offset") ?? "0");
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000 || offset % PAGE !== 0) throw new HttpError(400, "bad_offset");
+      const cacheUrl = `${url.origin}/v1/leaderboard?period=${kind}&metric=${metric}&date=${day}&family=${board}&country=${country ?? ""}&offset=${offset}`;
       return cachedPublic(request, env, ctx, cacheUrl, PUBLIC_TTL_S, async () =>
-        json({ ...(await leaderboard(env, url.origin, kind, metric, day, board, country)), generated_at: new Date(nowMs).toISOString() }));
+        json({ ...(await leaderboard(env, url.origin, kind, metric, day, board, country, offset)), generated_at: new Date(nowMs).toISOString() }));
     }
 
     case "GET /v1/countries": {
@@ -160,7 +163,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     case "GET /v1/me": {
       const user = await signedIn(request, env, nowMs);
       const { kind, metric, day, board, country } = rankingQuery(url, nowMs);
-      const mine = await standing(env, user.id, kind, metric, day, board, country);
+      const mine = await standing(env, url.origin, user.id, kind, metric, day, board, country);
       // Only the account call the clients make after each upload asks for the total of every month.
       const total = url.searchParams.has("lifetime") ? { lifetime: await lifetime(env, user.id) } : {};
       return json({
