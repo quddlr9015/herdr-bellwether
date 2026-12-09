@@ -1,5 +1,5 @@
 import { avatarUrlOf, deleteAvatar, parseAvatar, readAvatar, saveAvatar } from "./avatars";
-import { changeLogin, identitiesOf, linkIdentity, mergeAccounts, mergeSource, signInWith, unlinkIdentity } from "./accounts";
+import { changeLogin, identitiesOf, linkIdentity, mergeAccounts, mergeSource, signInWith, unlinkIdentity, loginAvailability } from "./accounts";
 import { deleteAccount, endSession, parseProvider, pollDeviceFlow, providersOf, requireUser, startDeviceFlow, updateSettings } from "./auth";
 import { DAY_MS, dayStartMs, type PeriodKind, utcDay } from "./dates";
 import type { Env, RateLimiter } from "./env";
@@ -31,7 +31,7 @@ const JOIN_PATH = /^\/join\/([A-Za-z0-9-]{1,20})$/;
 const MAX_AVATAR_REQUEST_BYTES = 100 * 1024;
 const KNOWN_PATHS = [
   "/v1/health", "/v1/pricing", "/v1/updates", "/v1/leaderboard", "/v1/countries", "/v1/auth/device", "/v1/auth/token", "/v1/auth/logout",
-  "/v1/me", "/v1/me/avatar", "/v1/me/merge", "/v1/me/seasons", "/v1/usage", "/v1/leagues", "/v1/leagues/join",
+  "/v1/me", "/v1/me/avatar", "/v1/me/merge", "/v1/me/seasons", "/v1/me/login-check", "/v1/usage", "/v1/leagues", "/v1/leagues/join",
 ];
 
 async function limit(limiter: RateLimiter, key: string): Promise<void> {
@@ -189,6 +189,13 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const login = (body as { login?: unknown } | null)?.login;
       const changed = login === undefined ? user.login : await changeLogin(env, user, login, nowMs);
       return json({ login: changed, settings: await updateSettings(env, user, body, nowMs) });
+    }
+
+    // Whether a login is free and allowed, asked while it is typed: { available, reason: null | "bad_login" | "login_taken" }.
+    case "GET /v1/me/login-check": {
+      const user = await signedIn(request, env, nowMs);
+      await limit(env.READ_LIMITER, `user:${user.id}`);
+      return json(await loginAvailability(env, user, url.searchParams.get("login")));
     }
 
     case "POST /v1/me/merge": {

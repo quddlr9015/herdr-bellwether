@@ -6,7 +6,7 @@ import pricing from "../src/pricing.json";
 import { countryOf, familyTotals } from "../src/usage";
 import { avatarUrlOf, parseAvatar } from "../src/avatars";
 import { parseUpload } from "../src/validate";
-import { checkLogin, loginSeed, mergeSource, mergeToken } from "../src/accounts";
+import { checkLogin, loginKey, loginSeed, mergeSource, mergeToken } from "../src/accounts";
 import { googleIdentity } from "../src/auth";
 import { newInviteCode, parseInviteCode, parseLeagueName } from "../src/leagues";
 import { nextMonth, readable, seasonsDue, thresholdsFrom, tierByPlace, tierOf } from "../src/seasons";
@@ -169,10 +169,10 @@ describe("avatars", () => {
   });
 });
 describe("accounts", () => {
-  it("accepts GitHub-shaped logins only", () => {
+  it("accepts any visible login of 1 to 39 characters", () => {
     expect(checkLogin("ada-lovelace")).toBe("ada-lovelace");
     expect(checkLogin("현병익")).toBe("현병익");
-    expect(checkLogin("ab")).toBe("ab");
+    expect(checkLogin("a")).toBe("a");
     expect(checkLogin("たなか-2")).toBe("たなか-2");
     expect(checkLogin("नमस्ते")).toBe("नमस्ते");
     // A login typed decomposed (as macOS file names are) is stored composed.
@@ -180,7 +180,24 @@ describe("accounts", () => {
     expect(checkLogin("ada_l")).toBe("ada_l");
     expect(checkLogin("Ada Lovelace")).toBe("Ada Lovelace");
     expect(checkLogin("비브르 개발자")).toBe("비브르 개발자");
-    for (const bad of ["a", "-ada", "ada-", "_ada", "ada_", " ada", "ada ", "a  b", "a\tb", "a".repeat(40), "ab😀", "ab\u200d", 7]) expect(() => checkLogin(bad)).toThrow(HttpError);
+    expect(checkLogin("-ada_")).toBe("-ada_");
+    expect(checkLogin("  ★bivr🔥  ")).toBe("★bivr🔥");
+    expect(checkLogin("a.b!")).toBe("a.b!");
+    // A family emoji is one character, joined by zero-width joiners.
+    expect(checkLogin("👨\u200d👩\u200d👧".repeat(39))).toHaveLength(8 * 39);
+    expect(checkLogin("❤\ufe0f\u200d🔥")).toBe("❤\ufe0f\u200d🔥");
+    for (const bad of ["", "   ", "a".repeat(40), "a\tb", "a\nb", "ab\u200d", "a\u200bb", "bi\u200dvr", "a\u202eb", "a\u00a0b", "a\u3000b", "\ue000", 7]) {
+      expect(() => checkLogin(bad)).toThrow(HttpError);
+    }
+  });
+
+  it("keys logins that read alike as one", () => {
+    expect(loginKey("Bivr")).toBe(loginKey("bivr"));
+    expect(loginKey("Émile")).toBe(loginKey("émile"));
+    expect(loginKey("ＢＩＶＲ")).toBe(loginKey("bivr"));
+    expect(loginKey("a  b")).toBe(loginKey("a b"));
+    expect(loginKey("비브르")).toBe(loginKey("비브르".normalize("NFD")));
+    expect(loginKey("bivr")).not.toBe(loginKey("bivr2"));
   });
 
   it("makes a login seed from a name or email local part", () => {

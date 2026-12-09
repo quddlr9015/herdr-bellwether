@@ -1,3 +1,4 @@
+import { loginKey } from "./accounts";
 import { DAY_MS, type PeriodKind, dayStartMs, periodOf, utcDay } from "./dates";
 import { avatarUrlOf } from "./avatars";
 import type { Env } from "./env";
@@ -261,8 +262,8 @@ export async function standing(
 export async function profile(env: Env, origin: string, login: string, nowMs: number) {
   const user = await env.DB.prepare(
     `SELECT u.id, u.login, u.avatar_url, u.avatar_choice, u.avatar_version, u.created_at FROM users u
-     WHERE u.login = ?1 COLLATE NOCASE AND ${PUBLIC}`,
-  ).bind(login).first<{ id: number; login: string; avatar_url: string | null; avatar_choice: string; avatar_version: number; created_at: number }>();
+     WHERE u.login_key = ?1 AND ${PUBLIC}`,
+  ).bind(loginKey(login)).first<{ id: number; login: string; avatar_url: string | null; avatar_choice: string; avatar_version: number; created_at: number }>();
   if (!user) return null;
   const today = utcDay(nowMs);
   const from = utcDay(nowMs - (PROFILE_DAYS - 1) * DAY_MS);

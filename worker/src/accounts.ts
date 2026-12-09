@@ -4,33 +4,59 @@ import type { Env } from "./env";
 import { HttpError } from "./http";
 import { refreshTotals } from "./usage";
 
+/** A login is 1 to 39 characters as people see them (an emoji counts once), of any kind but HIDDEN ones. */
+const MAX_LOGIN = 39;
 /**
- * Logins are 2 to 39 letters (of any language), digits and hyphens, starting and ending with a letter or digit.
- * Marks are allowed after the first character, for scripts such as Hindi and Thai that write vowels with them.
+ * What a login may not hold, as it could hide or fake part of a name: control and format characters (zero-width spaces,
+ * direction marks), private-use and unassigned code points, line breaks, and spaces other than the plain one. A
+ * zero-width joiner stays allowed between two emoji, which it joins into one.
  */
-/** 2 to 39 letters in any language, digits, hyphens, underscores and single spaces, starting and ending with a letter or digit. */
-const LOGIN = /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}_-]| (?! )){0,37}[\p{L}\p{M}\p{N}]$/u;
+const HIDDEN = /[\p{Cc}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}]|(?! )\p{Zs}|(?!\u200d)\p{Cf}|(?<!\p{Extended_Pictographic}\p{M}*)\u200d|\u200d(?!\p{Extended_Pictographic})/u;
+const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
 const MERGE_TOKEN_MS = 10 * 60 * 1000;
 
-/** Checks a login in its composed (NFC) form, so the same name typed on different systems is one login. */
+/** The login as stored, composed (NFC) and without spaces around it, or null when it is not allowed. */
+function loginOf(value: unknown): string | null {
+  const login = typeof value === "string" ? value.normalize("NFC").trim() : "";
+  const length = [...graphemes.segment(login)].length;
+  // A character people see can be many code points (a family emoji is five, marks stack), so those are bounded too.
+  const fits = length >= 1 && length <= MAX_LOGIN && [...login].length <= MAX_LOGIN * 10;
+  return fits && !HIDDEN.test(login) ? login : null;
+}
+
+/** Checks a login and returns it as stored. */
 export function checkLogin(value: unknown): string {
-  const login = typeof value === "string" ? value.normalize("NFC") : "";
-  if (!LOGIN.test(login)) {
-    throw new HttpError(400, "bad_login", "Use 2 to 39 letters, digits, hyphens, underscores or single spaces, starting and ending with a letter or digit.");
+  const login = loginOf(value);
+  if (login === null) {
+    throw new HttpError(400, "bad_login", "Use 1 to 39 characters, without hidden ones such as zero-width spaces or control characters.");
   }
   return login;
 }
+
+/**
+ * What logins that read alike share, kept unique in users.login_key: compatibility-composed (NFKC, so full-width and
+ * styled letters read as plain ones), lower case in every script, with runs of spaces as one.
+ */
+export const loginKey = (login: string) => login.normalize("NFKC").toLowerCase().replace(/\s+/g, " ");
 
 /** A login-shaped version of a name or email local part, as the start of a new account's login. */
 export function loginSeed(text: string): string {
   const words = text.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
   const seed = [...words].slice(0, 30).join("").replace(/-+$/, "");
-  return LOGIN.test(seed) ? seed : "user";
+  return seed && loginOf(seed) === seed ? seed : "user";
 }
 
 async function loginTaken(env: Env, login: string, exceptUserId = 0): Promise<boolean> {
-  const row = await env.DB.prepare("SELECT 1 AS taken FROM users WHERE login = ?1 COLLATE NOCASE AND id != ?2").bind(login, exceptUserId).first();
+  const row = await env.DB.prepare("SELECT 1 AS taken FROM users WHERE login_key = ?1 AND id != ?2").bind(loginKey(login), exceptUserId).first();
   return row !== null;
+}
+
+/** Whether the signed-in account could take this login, for the panel to say so while it is typed. */
+export async function loginAvailability(env: Env, user: SessionUser, value: unknown) {
+  const login = loginOf(value);
+  if (login === null) return { available: false, reason: "bad_login" };
+  if (await loginTaken(env, login, user.id)) return { available: false, reason: "login_taken" };
+  return { available: true, reason: null };
 }
 
 /** The seed itself when it is free, else the seed with a random number. */
@@ -75,17 +101,17 @@ export async function signInWith(env: Env, identity: Identity, nowMs: number) {
     // An account still named after its GitHub login follows a rename there, unless someone took the new name.
     if (identity.provider === "github") {
       statements.push(env.DB.prepare(
-        `UPDATE users SET login = ?2 WHERE id = ?1 AND login_source = 'github'
-           AND NOT EXISTS (SELECT 1 FROM users o WHERE o.login = ?2 COLLATE NOCASE AND o.id != ?1)`,
-      ).bind(userId, identity.name));
+        `UPDATE users SET login = ?2, login_key = ?3 WHERE id = ?1 AND login_source = 'github'
+           AND NOT EXISTS (SELECT 1 FROM users o WHERE o.login_key = ?3 AND o.id != ?1)`,
+      ).bind(userId, identity.name, loginKey(identity.name)));
     }
     await env.DB.batch(statements);
   } else {
-    const keepsGitHubLogin = identity.provider === "github" && LOGIN.test(identity.suggestion) && !(await loginTaken(env, identity.suggestion));
+    const keepsGitHubLogin = identity.provider === "github" && loginOf(identity.suggestion) === identity.suggestion && !(await loginTaken(env, identity.suggestion));
     const login = keepsGitHubLogin ? identity.suggestion : await freeLogin(env, loginSeed(identity.suggestion));
     const created = await env.DB.prepare(
-      `INSERT INTO users (login, login_source, avatar_url, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4) RETURNING id`,
-    ).bind(login, keepsGitHubLogin ? "github" : "generated", identity.avatar_url, nowMs).first<{ id: number }>();
+      `INSERT INTO users (login, login_key, login_source, avatar_url, created_at, updated_at) VALUES (?1, ?5, ?2, ?3, ?4, ?4) RETURNING id`,
+    ).bind(login, keepsGitHubLogin ? "github" : "generated", identity.avatar_url, nowMs, loginKey(login)).first<{ id: number }>();
     userId = created!.id;
     await insertIdentity(env, userId, identity, nowMs).run();
   }
@@ -198,6 +224,6 @@ export async function identitiesOf(env: Env, userId: number) {
 export async function changeLogin(env: Env, user: SessionUser, value: unknown, nowMs: number): Promise<string> {
   const login = checkLogin(value);
   if (await loginTaken(env, login, user.id)) throw new HttpError(409, "login_taken", "Someone already uses that login.");
-  await env.DB.prepare("UPDATE users SET login = ?2, login_source = 'chosen', updated_at = ?3 WHERE id = ?1").bind(user.id, login, nowMs).run();
+  await env.DB.prepare("UPDATE users SET login = ?2, login_key = ?4, login_source = 'chosen', updated_at = ?3 WHERE id = ?1").bind(user.id, login, nowMs, loginKey(login)).run();
   return login;
 }
