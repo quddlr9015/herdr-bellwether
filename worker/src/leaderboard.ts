@@ -46,9 +46,9 @@ interface TotalsRow extends Totals {
 
 const present = (row: Totals) => ({ cost_usd: row.cost_micros / 1e6, tokens: row.tokens, commits: row.commits });
 
-/** One board line: its place from the row's position, which the query orders. */
-const entryOf = (origin: string) => (row: TotalsRow, index: number) => ({
-  rank: index + 1,
+/** One board line: its place from the row's position, which the query orders, after `offset` places. */
+const entryOf = (origin: string, offset = 0) => (row: TotalsRow, index: number) => ({
+  rank: offset + index + 1,
   previous_rank: row.previous_rank,
   login: row.login,
   avatar_url: avatarUrlOf(origin, { id: row.user_id, ...row }),
@@ -63,29 +63,45 @@ function previousPeriod(kind: PeriodKind, day: string) {
   return periodOf(kind, utcDay(start - DAY_MS));
 }
 
+/** A page of a board is this many places at most. */
+export const PAGE = TOP;
+/** How many places above and below yours the summary of a board shows. */
+const AROUND = 2;
+
 /**
- * The top 100 for a period, over everyone or, with `country`, over the people in it who show their flag.
+ * Board lines in place order, `limit` of them after `offset` places, over the accounts `who` admits (a condition on
+ * `u` and `t` whose bindings start at ?3), each with its place in the period before.
+ */
+function boardRows(env: Env, column: string, who: string, whoBindings: unknown[], period: string, previous: string, limit: number, offset: number) {
+  return env.DB.prepare(
+    `WITH before AS (
+       SELECT t.user_id, ROW_NUMBER() OVER (ORDER BY t.${column} DESC, t.user_id ASC) AS place
+       FROM period_totals t JOIN users u ON u.id = t.user_id
+       WHERE t.period = ?2 AND ${who} AND t.${column} > 0)
+     SELECT t.user_id, u.login, u.avatar_url, t.tokens, t.cost_micros, t.commits, before.place AS previous_rank,
+       CASE WHEN ${FLAGGED} THEN u.country END AS flag, u.avatar_choice, u.avatar_version,
+       (SELECT i.name FROM identities i WHERE i.user_id = t.user_id AND i.provider = 'github' ORDER BY i.created_at LIMIT 1) AS github
+     FROM period_totals t JOIN users u ON u.id = t.user_id LEFT JOIN before ON before.user_id = t.user_id
+     WHERE t.period = ?1 AND ${who} AND t.${column} > 0
+     ORDER BY t.${column} DESC, t.user_id ASC LIMIT ${limit} OFFSET ${offset}`,
+  ).bind(period, previous, ...whoBindings);
+}
+
+/** Who is on a public board: public accounts, and with `country` only those in it who show their flag. */
+const publicBoard = (country: string | null) => `${PUBLIC} ${inCountry(country, 3)}`;
+
+/**
+ * A page of 100 places for a period, from `offset` (0 for the top), over everyone or, with `country`, over the people in it who show their flag.
  * `countries` lists every country with such people on this board, for picking one.
  */
 export async function leaderboard(
-  env: Env, origin: string, kind: PeriodKind, metric: Metric, day: string, board: Board = "all", country: string | null = null,
+  env: Env, origin: string, kind: PeriodKind, metric: Metric, day: string, board: Board = "all", country: string | null = null, offset = 0,
 ) {
   const period = periodOf(kind, day);
   const previous = previousPeriod(kind, day);
   const column = METRICS[metric];
   const [top, count, flagged] = await env.DB.batch<TotalsRow | { participants: number } | CountryCount>([
-    env.DB.prepare(
-      `WITH before AS (
-         SELECT t.user_id, ROW_NUMBER() OVER (ORDER BY t.${column} DESC, t.user_id ASC) AS place
-         FROM period_totals t JOIN users u ON u.id = t.user_id
-         WHERE t.period = ?2 AND ${PUBLIC} AND t.${column} > 0 ${inCountry(country, 3)})
-       SELECT t.user_id, u.login, u.avatar_url, t.tokens, t.cost_micros, t.commits, before.place AS previous_rank,
-         CASE WHEN ${FLAGGED} THEN u.country END AS flag, u.avatar_choice, u.avatar_version,
-         (SELECT i.name FROM identities i WHERE i.user_id = t.user_id AND i.provider = 'github' ORDER BY i.created_at LIMIT 1) AS github
-       FROM period_totals t JOIN users u ON u.id = t.user_id LEFT JOIN before ON before.user_id = t.user_id
-       WHERE t.period = ?1 AND ${PUBLIC} AND t.${column} > 0 ${inCountry(country, 3)}
-       ORDER BY t.${column} DESC, t.user_id ASC LIMIT ${TOP}`,
-    ).bind(keyOf(board, period.key), keyOf(board, previous.key), ...countryBinding(country)),
+    boardRows(env, column, publicBoard(country), countryBinding(country), keyOf(board, period.key), keyOf(board, previous.key), PAGE, offset),
     env.DB.prepare(
       `SELECT COUNT(*) AS participants FROM period_totals t JOIN users u ON u.id = t.user_id
        WHERE t.period = ?1 AND ${PUBLIC} AND t.${column} > 0 ${inCountry(country, 2)}`,
@@ -104,14 +120,15 @@ export async function leaderboard(
     country,
     participants: (count?.results?.[0] as { participants: number } | undefined)?.participants ?? 0,
     countries: (flagged?.results ?? []) as CountryCount[],
-    entries: rows.map(entryOf(origin)),
+    offset,
+    entries: rows.map(entryOf(origin, offset)),
     // A month is a season: its token thresholds for Iron to Diamond, or null when it goes by place alone.
     thresholds: kind === "month" ? await thresholdsOf(env, period.from.slice(0, 7)) : null,
   };
 }
 
 /**
- * A league's board: its members with usage in the period, all of them, since a league is no bigger than the top 100.
+ * A league's board: its top 100 members with usage in the period, and the lines around yours however far down.
  * Members show here even when they keep off the public boards, because joining a league shows you to its members.
  * `mine` is the caller's totals and place, a place of null meaning no usage in this metric.
  */
@@ -122,31 +139,39 @@ export async function leagueBoard(
   const previous = previousPeriod(kind, day);
   const column = METRICS[metric];
   const members = `u.hidden = 0 AND t.user_id IN (SELECT user_id FROM league_members WHERE league_id = ?3)`;
-  const [top, own] = await env.DB.batch<TotalsRow | Totals>([
-    env.DB.prepare(
-      `WITH before AS (
-         SELECT t.user_id, ROW_NUMBER() OVER (ORDER BY t.${column} DESC, t.user_id ASC) AS place
-         FROM period_totals t JOIN users u ON u.id = t.user_id
-         WHERE t.period = ?2 AND ${members} AND t.${column} > 0)
-       SELECT t.user_id, u.login, u.avatar_url, t.tokens, t.cost_micros, t.commits, before.place AS previous_rank,
-         CASE WHEN ${FLAGGED} THEN u.country END AS flag, u.avatar_choice, u.avatar_version,
-         (SELECT i.name FROM identities i WHERE i.user_id = t.user_id AND i.provider = 'github' ORDER BY i.created_at LIMIT 1) AS github
-       FROM period_totals t JOIN users u ON u.id = t.user_id LEFT JOIN before ON before.user_id = t.user_id
-       WHERE t.period = ?1 AND ${members} AND t.${column} > 0
-       ORDER BY t.${column} DESC, t.user_id ASC LIMIT ${TOP}`,
-    ).bind(keyOf(board, period.key), keyOf(board, previous.key), leagueId),
-    env.DB.prepare("SELECT tokens, cost_micros, commits FROM period_totals WHERE period = ?1 AND user_id = ?2").bind(keyOf(board, period.key), userId),
+  const key = keyOf(board, period.key);
+  const [top, own, count] = await env.DB.batch<TotalsRow | Totals | { participants: number }>([
+    boardRows(env, column, members, [leagueId], key, keyOf(board, previous.key), TOP, 0),
+    env.DB.prepare("SELECT tokens, cost_micros, commits FROM period_totals WHERE period = ?1 AND user_id = ?2").bind(key, userId),
+    env.DB.prepare(`SELECT COUNT(*) AS participants FROM period_totals t JOIN users u ON u.id = t.user_id WHERE t.period = ?1 AND ${members.replace("?3", "?2")} AND t.${column} > 0`)
+      .bind(key, leagueId),
   ]);
   const rows = (top?.results ?? []) as TotalsRow[];
-  const place = rows.findIndex((row) => row.user_id === userId);
   const totals = ((own?.results ?? [])[0] as Totals | undefined) ?? { tokens: 0, cost_micros: 0, commits: 0 };
+  const participants = (count?.results?.[0] as { participants: number } | undefined)?.participants ?? rows.length;
+  // Your place, counted when it is past the top 100, and the lines around it for the board's summary.
+  let rank: number | null = rows.findIndex((row) => row.user_id === userId) + 1 || null;
+  const value = totals[column];
+  if (rank === null && value > 0) {
+    const ahead = await env.DB.prepare(
+      `SELECT COUNT(*) AS ahead FROM period_totals t JOIN users u ON u.id = t.user_id
+       WHERE t.period = ?1 AND ${members.replace("?3", "?4")} AND t.user_id != ?3 AND (t.${column} > ?2 OR (t.${column} = ?2 AND t.user_id < ?3))`,
+    ).bind(key, value, userId, leagueId).first<{ ahead: number }>();
+    rank = (ahead?.ahead ?? 0) + 1;
+  }
+  let nearby: ReturnType<ReturnType<typeof entryOf>>[] = [];
+  if (rank !== null) {
+    const offset = Math.max(0, rank - 1 - AROUND);
+    const lines = await boardRows(env, column, members, [leagueId], key, keyOf(board, previous.key), AROUND * 2 + 1, offset).all<TotalsRow>();
+    nearby = (lines.results ?? []).map(entryOf(origin, offset));
+  }
   return {
     period,
     metric,
     family: board,
-    participants: rows.length,
+    participants,
     entries: rows.map(entryOf(origin)),
-    mine: { rank: place === -1 ? null : place + 1, ...present(totals) },
+    mine: { rank, ...present(totals), nearby },
   };
 }
 
@@ -220,10 +245,6 @@ export async function countries(env: Env, kind: PeriodKind, day: string) {
 }
 
 /**
- * The signed-in user's totals and rank, over everyone or over one country's board. Rank is null when the
- * user has nothing in this metric, or is not on that country's board (it lists only people showing their flag).
- */
-/**
  * Everything the user has uploaded, from the months kept for good (daily rows go after 400 days, months stay): tokens,
  * estimated cost and the first month with usage. Uploads reach back about 40 days before an account's first upload.
  */
@@ -235,8 +256,14 @@ export async function lifetime(env: Env, userId: number) {
   return { tokens: row?.tokens ?? 0, cost_usd: (row?.cost_micros ?? 0) / 1e6, since: row?.since ?? null };
 }
 
+/**
+ * The signed-in user's totals and place, over everyone or one country's board, and the places around it (`nearby`:
+ * up to two above and two below, with yours), so a summary of a board can show them however far down they are.
+ * Someone who keeps off the public boards has the place they would have, and is not among the nearby lines. Rank is
+ * null when the user has nothing in this metric, or is not on that country's board (it lists only people showing their flag).
+ */
 export async function standing(
-  env: Env, userId: number, kind: PeriodKind, metric: Metric, day: string, board: Board = "all", country: string | null = null,
+  env: Env, origin: string, userId: number, kind: PeriodKind, metric: Metric, day: string, board: Board = "all", country: string | null = null,
 ) {
   const period = periodOf(kind, day);
   const key = keyOf(board, period.key);
@@ -255,7 +282,16 @@ export async function standing(
     ).bind(key, value, userId, ...countryBinding(country)).first<{ ahead: number }>();
     rank = (ahead?.ahead ?? 0) + 1;
   }
-  return { period, metric, family: board, country, rank, ...present(totals) };
+  let nearby: ReturnType<ReturnType<typeof entryOf>>[] = [];
+  if (rank !== null) {
+    // Off the public boards, you are not among their lines: those from your place on come one place lower.
+    const listed = (await env.DB.prepare(`SELECT 1 AS yes FROM users u WHERE u.id = ?1 AND ${PUBLIC}`).bind(userId).first()) !== null;
+    const offset = Math.max(0, rank - 1 - AROUND);
+    const previous = previousPeriod(kind, day);
+    const rows = await boardRows(env, column, publicBoard(country), countryBinding(country), key, keyOf(board, previous.key), AROUND * 2 + (listed ? 1 : 0), offset).all<TotalsRow>();
+    nearby = (rows.results ?? []).map(entryOf(origin, offset)).map((line) => (!listed && line.rank >= rank! ? { ...line, rank: line.rank + 1 } : line));
+  }
+  return { period, metric, family: board, country, rank, ...present(totals), nearby };
 }
 
 /** A public account's last 30 days and its week and month totals, or null when it is not public. */
