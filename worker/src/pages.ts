@@ -58,9 +58,18 @@ export async function downloadRedirect(target: DownloadTarget): Promise<Response
   return Response.redirect(asset?.url ?? RELEASES_URL, 302);
 }
 
+/** What every HTML page sends: no framing by other sites (clickjacking), HTTPS only, and no type sniffing. */
+const PAGE_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "content-security-policy": "frame-ancestors 'none'",
+  "strict-transport-security": "max-age=31536000",
+  "referrer-policy": "strict-origin-when-cross-origin",
+};
+
 const page = (title: string, body: string, canonical?: string, noindex = false) =>
   new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>${canonical ? `<link rel="canonical" href="${canonical}">` : ""}<style>${PAGE_STYLE}</style></head><body>${body}</body></html>`, {
-    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff", ...(noindex ? { "x-robots-tag": "noindex" } : {}) },
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=3600", ...PAGE_HEADERS, ...(noindex ? { "x-robots-tag": "noindex" } : {}) },
   });
 
 const HOME_STYLE = `
@@ -289,7 +298,7 @@ ${link("deb-arm64", "Debian / Ubuntu ARM", ".deb")}
       "content-type": "text/html; charset=utf-8",
       "content-language": locale,
       "cache-control": negotiated ? "private, no-store" : "public, max-age=600",
-      "x-content-type-options": "nosniff",
+      ...PAGE_HEADERS,
       ...(negotiated ? { vary: "Accept-Language, Cookie" } : {}),
     },
   });

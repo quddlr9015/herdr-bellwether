@@ -53,7 +53,8 @@ function rankingQuery(url: URL, nowMs: number) {
   const metric = (url.searchParams.get("metric") ?? "cost") as Metric;
   const day = url.searchParams.get("date") ?? utcDay(nowMs);
   if (!PERIOD_KINDS.includes(kind)) throw new HttpError(400, "bad_period");
-  if (!(metric in METRICS)) throw new HttpError(400, "bad_metric");
+  // Own keys only: "constructor" or "toString" are in every object.
+  if (!Object.hasOwn(METRICS, metric)) throw new HttpError(400, "bad_metric");
   // Herdr mods still ask for "codex", the name GPT models had before every maker got a board.
   const asked = url.searchParams.get("family") ?? "all";
   const board = (asked === "codex" ? "gpt" : asked) as Board;
@@ -288,7 +289,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
 
   // Uploaded pictures: their URL carries the upload's version, so a response never goes stale.
   const download = DOWNLOAD_PATH.exec(url.pathname)?.[1];
-  if (download && request.method === "GET" && download in DOWNLOADS) return downloadRedirect(download as DownloadTarget);
+  if (download && request.method === "GET" && Object.hasOwn(DOWNLOADS, download)) return downloadRedirect(download as DownloadTarget);
 
   const avatarId = AVATAR_PATH.exec(url.pathname)?.[1];
   if (avatarId && request.method === "GET") {
