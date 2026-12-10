@@ -24,4 +24,7 @@ export interface Env {
   APP_FORCE_UPDATE?: string;
   /** Optional. A GitHub token that can read public repositories; with it the daily run collects skill repositories for the skills page. */
   GITHUB_COLLECT_TOKEN?: string;
+  /** Optional. A Reddit "script" app's id and secret; with them the daily run also asks Reddit about promising new skills. */
+  REDDIT_CLIENT_ID?: string;
+  REDDIT_CLIENT_SECRET?: string;
 }

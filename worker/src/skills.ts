@@ -16,8 +16,13 @@ export const SKILL_TOPICS = ["agent-skills", "claude-skills", "claude-code-skill
 export const CURATED_LISTS = ["VoltAgent/awesome-agent-skills", "ComposioHQ/awesome-claude-skills", "travisvn/awesome-claude-skills"] as const;
 /** New repositories are the ones made in this many days. */
 export const NEW_DAYS = 45;
-/** A run asks GitHub at most this many times (Workers limit a run's outgoing requests). */
-const BUDGET = 45;
+/**
+ * A run asks GitHub at most this many times; with Hacker News and Reddit for a few new repositories it stays under the
+ * 50 outgoing requests a Worker may make in one run on the free plan.
+ */
+const BUDGET = 34;
+/** New repositories asked about on Hacker News and Reddit each run. */
+const SOCIAL_CHECKS = 6;
 /** Repositories per GraphQL request; 100 with their topics and owners takes GitHub about 10 seconds and can time out. */
 const PAGE = 50;
 
@@ -161,6 +166,30 @@ async function hnPoints(name: string): Promise<number> {
   return reply.hits.filter((hit) => hit.url?.toLowerCase().includes("github.com/" + name.toLowerCase())).reduce((sum, hit) => sum + (hit.points ?? 0), 0);
 }
 
+const REDDIT_AGENT = "league-of-tokens-server/1.0 (+https://leagueoftokens.kohanacloud.com)";
+
+/** An application-only Reddit token, or null without a Reddit app. Reddit refuses searches without one. */
+async function redditToken(env: Env): Promise<string | null> {
+  if (!env.REDDIT_CLIENT_ID || !env.REDDIT_CLIENT_SECRET) return null;
+  const response = await fetch("https://www.reddit.com/api/v1/access_token", {
+    method: "POST",
+    headers: { authorization: "Basic " + btoa(env.REDDIT_CLIENT_ID + ":" + env.REDDIT_CLIENT_SECRET), "content-type": "application/x-www-form-urlencoded", "user-agent": REDDIT_AGENT },
+    body: "grant_type=client_credentials",
+  });
+  return response.ok ? ((await response.json()) as { access_token?: string }).access_token ?? null : null;
+}
+
+/** The Reddit score of posts that link to a repository. */
+async function redditPoints(token: string, name: string): Promise<number> {
+  const response = await fetch("https://oauth.reddit.com/search?sort=top&t=all&limit=25&q=" + encodeURIComponent("url:github.com/" + name), {
+    headers: { authorization: "bearer " + token, "user-agent": REDDIT_AGENT },
+  });
+  if (!response.ok) return 0;
+  const reply = (await response.json()) as { data?: { children: { data: { url?: string; score?: number } }[] } };
+  return (reply.data?.children ?? []).filter((post) => post.data.url?.toLowerCase().includes("github.com/" + name.toLowerCase()))
+    .reduce((sum, post) => sum + Math.max(0, post.data.score ?? 0), 0);
+}
+
 /** The statement that stores a repository as GitHub gave it, and its stars for the day; one that is not about skills is kept hidden. */
 function saveRepo(env: Env, repo: GitHubRepo, today: string, nowMs: number, listed: boolean) {
   const topics = repo.repositoryTopics.nodes.map((node) => node.topic.name);
@@ -246,15 +275,16 @@ export async function collectSkills(env: Env, nowMs: number): Promise<{ saved: n
       .bind(JSON.stringify([...listed].flatMap(([name, lists]) => lists.map((list) => [name, list])))).run();
   }
 
-  // Hacker News for the new repositories with the most stars that were not checked this week.
+  // Hacker News and Reddit for the new repositories with the most stars that were not checked this week.
   const candidates = (await env.DB.prepare(
-    "SELECT id, full_name FROM skill_repos WHERE gone = 0 AND created_at >= ?1 AND (hn_checked_at IS NULL OR hn_checked_at < ?2) ORDER BY stars DESC LIMIT 10",
-  ).bind(utcDay(nowMs - NEW_DAYS * DAY_MS), nowMs - 7 * DAY_MS).all<{ id: number; full_name: string }>()).results;
+    "SELECT id, full_name FROM skill_repos WHERE gone = 0 AND created_at >= ?1 AND (hn_checked_at IS NULL OR hn_checked_at < ?2) ORDER BY stars DESC LIMIT ?3",
+  ).bind(utcDay(nowMs - NEW_DAYS * DAY_MS), nowMs - 7 * DAY_MS, SOCIAL_CHECKS).all<{ id: number; full_name: string }>()).results;
+  const reddit = candidates.length ? await redditToken(env).catch(() => null) : null;
   for (const candidate of candidates) {
-    const points = await hnPoints(candidate.full_name).catch(() => 0);
-    await env.DB.prepare("UPDATE skill_repos SET hn_points = ?2, hn_checked_at = ?3 WHERE id = ?1").bind(candidate.id, points, nowMs).run();
+    const [hn, posts] = await Promise.all([hnPoints(candidate.full_name).catch(() => 0), reddit ? redditPoints(reddit, candidate.full_name).catch(() => 0) : Promise.resolve(0)]);
+    await env.DB.prepare("UPDATE skill_repos SET hn_points = ?2, reddit_points = ?3, hn_checked_at = ?4 WHERE id = ?1").bind(candidate.id, hn, posts, nowMs).run();
   }
-  return { saved: repos.length, requests: github.used + candidates.length, failures };
+  return { saved: repos.length, requests: github.used + candidates.length * (reddit ? 2 : 1) + (reddit ? 1 : 0), failures };
 }
 
 // ---- The skills page's view of the data ----
@@ -276,6 +306,7 @@ interface SkillRow {
   forks: number;
   listed_in: string;
   hn_points: number;
+  reddit_points: number;
   before: number | null;
 }
 
@@ -292,6 +323,7 @@ export interface Skill {
   perDay: number;
   lists: number;
   hnPoints: number;
+  redditPoints: number;
   followers: number;
 }
 
@@ -309,7 +341,7 @@ export async function skillBoard(env: Env, period: SkillPeriod, category: string
   const from = base > days.first ? base : days.first;
   const covered = Math.round(((dayStartMs(last) ?? 0) - (dayStartMs(from) ?? 0)) / DAY_MS);
   const rows = (await env.DB.prepare(
-    `SELECT r.id, r.full_name, r.description, r.owner_avatar, r.owner_followers, r.topics, r.category, r.created_at, r.stars, r.forks, r.listed_in, r.hn_points,
+    `SELECT r.id, r.full_name, r.description, r.owner_avatar, r.owner_followers, r.topics, r.category, r.created_at, r.stars, r.forks, r.listed_in, r.hn_points, r.reddit_points,
        (SELECT s.stars FROM skill_stars s WHERE s.repo_id = r.id AND s.day >= ?1 ORDER BY s.day ASC LIMIT 1) AS before
      FROM skill_repos r WHERE r.gone = 0`,
   ).bind(from).all<SkillRow>()).results;
@@ -320,15 +352,15 @@ export async function skillBoard(env: Env, period: SkillPeriod, category: string
     return {
       name: row.full_name, description: row.description, avatar: row.owner_avatar, category: row.category, created: row.created_at, stars: row.stars,
       gain, perDay: covered > 0 ? gain / Math.min(covered, age) : row.stars / age,
-      lists: (JSON.parse(row.listed_in) as string[]).length, hnPoints: row.hn_points, followers: row.owner_followers,
+      lists: (JSON.parse(row.listed_in) as string[]).length, hnPoints: row.hn_points, redditPoints: row.reddit_points, followers: row.owner_followers,
     };
   });
   const inCategory = skills.filter((skill) => category === "all" || skill.category === category);
   // Lists of skills are not skills: they show in their own category and among the most starred, not as rising or new.
   const skillsOnly = inCategory.filter((skill) => category === "collection" || skill.category !== "collection");
   const newSince = utcDay(today - NEW_DAYS * DAY_MS);
-  // Promise of a new skill: its pace, lifted by being on curated lists, by Hacker News and by an author people follow.
-  const promise = (skill: Skill) => skill.perDay * (1 + 0.5 * skill.lists) * (1 + Math.log10(1 + skill.followers) / 4) + skill.hnPoints;
+  // Promise of a new skill: its pace, lifted by being on curated lists, by Hacker News and Reddit, and by an author people follow.
+  const promise = (skill: Skill) => skill.perDay * (1 + 0.5 * skill.lists) * (1 + Math.log10(1 + skill.followers) / 4) + skill.hnPoints + skill.redditPoints / 2;
 
   const categories = SKILL_CATEGORIES.filter((name) => name !== "all").map((name) => {
     const members = skills.filter((skill) => skill.category === name);

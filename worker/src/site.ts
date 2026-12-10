@@ -522,6 +522,7 @@ export async function skillsPage(env: Env, locale: SiteLocale, url: URL): Promis
   const reasons = (skill: Skill) => [
     skill.lists > 0 ? t("inLists", { n: skill.lists }) : "",
     skill.hnPoints > 0 ? t("hn", { n: skill.hnPoints }) : "",
+    skill.redditPoints > 0 ? t("reddit", { n: compact(skill.redditPoints) }) : "",
     skill.followers >= 500 ? t("followers", { n: compact(skill.followers) }) : "",
     "★ " + t("perDay", { n: compact(skill.perDay) }),
   ].filter(Boolean).map((reason) => "<span>" + reason + "</span>").join("");

@@ -16,6 +16,7 @@ CREATE TABLE skill_repos (
   forks INTEGER NOT NULL,
   listed_in TEXT NOT NULL DEFAULT '[]', -- curated lists that link to it, JSON array of their names
   hn_points INTEGER NOT NULL DEFAULT 0, -- Hacker News points of stories linking to it
+  reddit_points INTEGER NOT NULL DEFAULT 0, -- Reddit score of posts linking to it
   hn_checked_at INTEGER,
   first_seen TEXT NOT NULL,
   refreshed_at INTEGER NOT NULL,
