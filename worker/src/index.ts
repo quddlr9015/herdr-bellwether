@@ -10,11 +10,12 @@ import { countryOf, saveUpload } from "./usage";
 import { parseUpload } from "./validate";
 import { DOWNLOADS, type DownloadTarget, downloadRedirect, joinPage, privacyPage, robotsPage, sitemapPage } from "./pages";
 import { SITE_PAGES, localePath, pathLocale, pathPage, preferredSiteLocale, sitePath } from "./site-locales";
-import { downloadPage, homePage, modelsPage, rankPage } from "./site";
+import { downloadPage, homePage, modelsPage, rankPage, skillsPage } from "./site";
 import { MODEL_METRICS, MODEL_PERIODS, type ModelMetric, type ModelPeriod, modelBoard } from "./models";
 import { createLeague, joinLeague, leaveLeague, myLeagues, parseInviteCode, parseLeagueName, renameLeague, requireMember } from "./leagues";
 import { clientUpdates } from "./updates";
 import { finalizeSeasons, seasonsOf } from "./seasons";
+import { collectSkills } from "./skills";
 
 const MAX_UPLOAD_BYTES = 512 * 1024;
 const PUBLIC_TTL_S = 60;
@@ -115,6 +116,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       if (url.pathname !== sitePath(pageLocale, name)) page = Response.redirect(new URL(sitePath(pageLocale, name) + url.search, url).href, 308);
       else if (name === "rank") page = await cachedPublic(request, env, ctx, url.href, SITE_TTL_S, () => rankPage(env, pageLocale, url));
       else if (name === "models") page = await cachedPublic(request, env, ctx, url.href, SITE_TTL_S, () => modelsPage(env, pageLocale, url));
+      else if (name === "skills") page = await cachedPublic(request, env, ctx, url.href, SITE_TTL_S, () => skillsPage(env, pageLocale, url));
       else page = await downloadPage(pageLocale);
     } else if (bare) {
       page = Response.redirect(new URL(sitePath(preferredSiteLocale(request.headers), bare) + url.search, url).href, 302);
@@ -383,7 +385,8 @@ export default {
 
   async scheduled(_event, env, ctx): Promise<void> {
     const nowMs = Date.now();
-    ctx.waitUntil(Promise.all([cleanUp(env, nowMs), finalizeSeasons(env, nowMs)]));
+    ctx.waitUntil(Promise.all([cleanUp(env, nowMs), finalizeSeasons(env, nowMs),
+      collectSkills(env, nowMs).then((result) => console.log("skills", JSON.stringify(result))).catch((error) => console.error("skills", String(error)))]));
   },
 } satisfies ExportedHandler<Env>;
 

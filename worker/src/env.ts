@@ -22,4 +22,6 @@ export interface Env {
   APP_MIN_VERSION?: string;
   /** Optional, "true": desktop apps below APP_MIN_VERSION install the update by themselves while their window is closed. */
   APP_FORCE_UPDATE?: string;
+  /** Optional. A GitHub token that can read public repositories; with it the daily run collects skill repositories for the skills page. */
+  GITHUB_COLLECT_TOKEN?: string;
 }

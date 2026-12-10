@@ -16,7 +16,7 @@ export function pathLocale(path: string): SiteLocale | undefined {
 }
 
 /** The website's pages besides the home page, each under every language ("/ko/models"). */
-export const SITE_PAGES = ["rank", "models", "download"] as const;
+export const SITE_PAGES = ["rank", "models", "skills", "download"] as const;
 export type SitePage = "home" | (typeof SITE_PAGES)[number];
 
 export const sitePath = (locale: SiteLocale, page: SitePage) => localePath(locale) + (page === "home" ? "" : page);
@@ -161,6 +161,41 @@ export const SITE_COPY = {
   modelsPageTitle: ["Most used AI models – League of Tokens", "가장 많이 쓴 AI 모델 순위 – League of Tokens", "いちばん使われているAIモデル – League of Tokens", "用量最多的 AI 模型 – League of Tokens"],
   modelsPageDescription: ["Which AI models developers actually use most: tokens, people and API cost per model, from real usage of Claude Code, Codex and more.", "개발자들이 실제로 가장 많이 쓰는 AI 모델 순위. Claude Code, Codex 등의 실제 사용 기록으로 모델별 토큰, 사용자 수, API 환산 금액을 보여 줍니다.", "開発者が実際にいちばん使っているAIモデルのランキング。Claude Code、Codexなどの実際の利用記録から、モデル別のトークン、利用者数、API換算額を表示します。", "开发者实际用得最多的 AI 模型排行：根据 Claude Code、Codex 等的真实用量，展示各模型的 Token、使用人数和 API 折算金额。"],
   downloadPageTitle: ["Download League of Tokens for Mac, Windows and Linux", "League of Tokens 다운로드 – Mac, Windows, Linux", "League of Tokensをダウンロード – Mac、Windows、Linux", "下载 League of Tokens – Mac、Windows、Linux"],
+  navSkills: ["Skills", "스킬", "スキル", "技能"],
+  skillsPageTitle: ["Trending AI agent skills on GitHub – League of Tokens", "요즘 뜨는 AI 에이전트 스킬 – League of Tokens", "GitHubで注目のAIエージェントスキル – League of Tokens", "GitHub 热门 AI 智能体技能 – League of Tokens"],
+  skillsPageDescription: ["Agent skills for Claude Code, Codex and more, ranked by GitHub stars gained this week and month, by category, with promising new ones.", "Claude Code, Codex 등에서 쓰는 에이전트 스킬을 이번 주·이번 달 GitHub 스타 증가로 순위를 매기고, 분야별 흐름과 새로 뜨는 스킬을 보여 줍니다.", "Claude Code、Codexなどで使えるエージェントスキルを、今週・今月のGitHubスター増加で順位付けし、分野別の動きと注目の新作を紹介します。", "按本周和本月 GitHub Star 增长，为 Claude Code、Codex 等的智能体技能排名，并展示各类别趋势和新晋技能。"],
+  skillsHeading: ["Agent skills", "요즘 뜨는", "注目の", "热门"],
+  skillsEmphasis: ["people are starring", "에이전트 스킬", "エージェントスキル", "智能体技能"],
+  skillsLead: ["{n} public skill repositories on GitHub, checked every day. Stars are counted from {first}.", "GitHub에 공개된 스킬 저장소 {n}개를 매일 확인해요. 스타 추이는 {first}부터 모으고 있어요.", "GitHubで公開されているスキルリポジトリ{n}個を毎日確認しています。スターの推移は{first}から集計しています。", "每天检查 GitHub 上 {n} 个公开技能仓库。Star 趋势从 {first} 开始统计。"],
+  skillsWeek: ["This week", "이번 주", "今週", "本周"],
+  skillsMonth: ["This month", "이번 달", "今月", "本月"],
+  risingTitle: ["Rising fastest", "가장 많이 오른 스킬", "いちばん伸びたスキル", "增长最快"],
+  risingSince: ["Stars gained over {n} days", "{n}일 동안 늘어난 스타", "{n}日間で増えたスター", "{n} 天内新增 Star"],
+  risingPace: ["Stars a day since each was made, until a week of history is in", "추이가 쌓이기 전까지는 만든 날부터의 하루 평균 스타로 보여 줘요", "推移がたまるまでは、作成日からの1日平均スターで表示します", "在积累到足够历史之前，按创建以来的日均 Star 排序"],
+  perDay: ["{n}/day", "하루 {n}", "1日 {n}", "每天 {n}"],
+  categoriesTitle: ["By category", "분야별", "分野別", "按类别"],
+  repos: ["{n} repos", "{n}개", "{n}件", "{n} 个"],
+  freshTitle: ["New and promising", "새로 뜨는 스킬", "注目の新作", "新晋技能"],
+  freshLead: ["Made in the last {n} days. Ranked by how fast they gain stars, whether curated lists picked them up, Hacker News, and how many people follow the author.", "최근 {n}일 안에 만들어진 스킬이에요. 스타가 오르는 속도, 큐레이션 목록에 실렸는지, Hacker News 반응, 만든 사람의 팔로워 수를 함께 봐요.", "過去{n}日以内に作られたスキルです。スターの伸び、キュレーションリストへの掲載、Hacker Newsの反応、作者のフォロワー数をあわせて見ています。", "最近 {n} 天内创建的技能。综合 Star 增速、是否被精选列表收录、Hacker News 反响和作者关注者数排序。"],
+  inLists: ["In {n} curated lists", "큐레이션 목록 {n}곳", "キュレーション{n}件", "{n} 个精选列表"],
+  hn: ["HN {n} points", "HN {n}점", "HN {n}点", "HN {n} 分"],
+  followers: ["Author followed by {n}", "만든 사람 팔로워 {n}", "作者フォロワー {n}", "作者关注者 {n}"],
+  madeOn: ["Made {date}", "{date} 공개", "{date} 公開", "{date} 发布"],
+  topTitle: ["Most starred", "누적 스타 순위", "スター数ランキング", "Star 总数排行"],
+  starsWord: ["stars", "스타", "スター", "Star"],
+  skillsFine: ["Counted from public GitHub data only: repositories with skill topics, the ones curated skill lists link to, and new ones found by search. Repositories whose stars look bought (many stars, almost no forks) are left out. This site only reports stars; it does not review the skills.", "GitHub 공개 데이터만 사용해요. 스킬 토픽이 붙은 저장소, 스킬 큐레이션 목록에 실린 저장소, 검색으로 찾은 새 저장소를 모아요. 포크가 거의 없이 스타만 많은 저장소는 부풀려졌을 수 있어서 뺐어요. 스타 수만 보여 줄 뿐, 스킬의 품질을 검증하지는 않아요.", "GitHubの公開データのみを使います。スキルのトピックが付いたリポジトリ、キュレーションリストに載ったもの、検索で見つけた新作を集めています。フォークがほとんどないのにスターだけ多いものは除いています。スター数を示すだけで、スキルの品質は検証していません。", "仅使用 GitHub 公开数据：带技能主题的仓库、精选技能列表收录的仓库，以及搜索发现的新仓库。Fork 极少却 Star 很多的仓库可能存在刷量，已排除。本页只展示 Star，不评估技能质量。"],
+  catAll: ["All", "전체", "すべて", "全部"],
+  catDev: ["Coding", "개발", "開発", "开发"],
+  catDesign: ["Design", "디자인", "デザイン", "设计"],
+  catAgents: ["Agents & workflow", "에이전트·워크플로", "エージェント・ワークフロー", "智能体与工作流"],
+  catProductivity: ["Productivity", "생산성", "生産性", "效率"],
+  catMarketing: ["Marketing", "마케팅", "マーケティング", "营销"],
+  catMedia: ["Media", "영상·이미지", "メディア", "媒体"],
+  catData: ["Data & finance", "데이터·금융", "データ・金融", "数据与金融"],
+  catScience: ["Science", "과학·연구", "科学・研究", "科学研究"],
+  catSecurity: ["Security", "보안", "セキュリティ", "安全"],
+  catCollection: ["Collections", "모음집", "コレクション", "合集"],
+  catOther: ["General", "종합", "総合", "综合"],
   privacy: ["Privacy policy", "개인정보 처리방침", "プライバシーポリシー", "隐私政策"],
   release: ["Release notes", "릴리스 노트", "リリースノート", "版本说明"],
 } as const;

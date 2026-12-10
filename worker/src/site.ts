@@ -6,6 +6,7 @@ import { makerLogo } from "./logos";
 import { type ModelBoard, MODEL_METRICS, MODEL_PERIODS, type ModelMetric, type ModelPeriod, modelBoard } from "./models";
 import { DOCS_URL, type DownloadTarget, LOGO_URL, PAGE_HEADERS, RELEASES_URL, htmlText, latestRelease } from "./pages";
 import { FAMILIES } from "./pricing";
+import { NEW_DAYS, SKILL_CATEGORIES, SKILL_PERIODS, type Skill, skillBoard } from "./skills";
 import { DEFAULT_LOCALE, LANGUAGE_COOKIE, LANGUAGE_NAMES, SITE_LOCALES, SITE_ORIGIN, SOCIAL_LOCALES, type SiteLocale, type SitePage, sitePath, siteText } from "./site-locales";
 
 const SITE_STYLE = `
@@ -250,7 +251,7 @@ function sitePage({ locale, page, title, description, body, negotiated = false, 
     .map((other) => '<meta property="og:locale:alternate" content="' + SOCIAL_LOCALES[other] + '">').join("\n");
   const languageLinks = SITE_LOCALES.map((other) => '<a href="' + sitePath(other, page) + '" lang="' + other + '" hreflang="' + other + '" data-site-language="' + other + '"' +
     (other === locale ? ' aria-current="page"' : "") + ">" + LANGUAGE_NAMES[other] + "</a>").join("");
-  const nav = ([["home", "navHome"], ["rank", "navRank"], ["models", "navModels"], ["download", "downloads"]] as const)
+  const nav = ([["home", "navHome"], ["rank", "navRank"], ["models", "navModels"], ["skills", "navSkills"], ["download", "downloads"]] as const)
     .map(([target, label]) => '<a href="' + sitePath(locale, target) + '"' + (target === page ? ' aria-current="page"' : "") + ">" + t(label) + "</a>").join("");
   const html = '<!doctype html><html lang="' + locale + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">\n' +
     "<title>" + title + "</title>\n" +
@@ -470,6 +471,96 @@ export async function modelsPage(env: Env, locale: SiteLocale, url: URL): Promis
       '<p class="fine">' + t("modelsFine") + "</p>",
   });
 }
+
+
+// ---- Skills ----
+
+const CATEGORY_LABELS: Record<string, Copy> = {
+  all: "catAll", dev: "catDev", design: "catDesign", agents: "catAgents", productivity: "catProductivity", marketing: "catMarketing",
+  media: "catMedia", data: "catData", science: "catScience", security: "catSecurity", collection: "catCollection", other: "catOther",
+};
+
+/** A thin line of a category's total stars by day; nothing until there are two days. */
+function sparkline(series: number[]) {
+  if (series.length < 2) return '<span></span>';
+  const low = Math.min(...series);
+  const high = Math.max(...series);
+  const points = series.map((value, index) => (index / (series.length - 1)) * 96 + 2 + "," + (24 - ((value - low) / Math.max(1, high - low)) * 20)).join(" ");
+  return '<svg class="spark" viewBox="0 0 100 28" aria-hidden="true"><polyline points="' + points + '"/></svg>';
+}
+
+const compact = (value: number) => (value >= 1000 ? tokensText(value) : String(Math.round(value)));
+
+/** Public GitHub skill repositories: rising over the week or month, by category, new and promising, and the most starred. */
+export async function skillsPage(env: Env, locale: SiteLocale, url: URL): Promise<Response> {
+  const t = textIn(locale);
+  const period = pick(url, "period", SKILL_PERIODS);
+  const category = pick(url, "category", SKILL_CATEGORIES);
+  const board = await skillBoard(env, period, category, Date.now());
+  const values = { period, category };
+  const defaults = { period: "week", category: "all" };
+  const link = (change: Partial<typeof values>) => sitePath(locale, "skills") + queryOf({ ...values, ...change }, defaults);
+  const day = (value: string) => new Date(value + "T00:00:00Z").toLocaleDateString(locale, { month: "short", day: "numeric", timeZone: "UTC" });
+  const label = (name: string) => t(CATEGORY_LABELS[name] ?? "catOther");
+  const controls = '<div class="controls"><div class="seg">' + choice(link({ period: "week" }), t("skillsWeek"), period === "week") + choice(link({ period: "month" }), t("skillsMonth"), period === "month") + "</div>" +
+    '<div class="chips">' + SKILL_CATEGORIES.map((name) => choice(link({ category: name }), label(name), name === category)).join("") + "</div></div>";
+  if (!board) {
+    return sitePage({ locale, page: "skills", title: t("skillsPageTitle"), description: t("skillsPageDescription"),
+      body: '<div class="page-head"><h1>' + t("skillsHeading") + " <em>" + t("skillsEmphasis") + '</em></h1></div><p class="empty">' + t("gathering") + "</p>" });
+  }
+  const who = (skill: Skill) => '<a class="skill-who" href="https://github.com/' + htmlText(skill.name) + '" rel="noopener">' +
+    '<img class="face" src="' + htmlText((skill.avatar ?? "") + ((skill.avatar ?? "").includes("?") ? "&" : "?") + "s=64") + '" alt="" width="32" height="32" loading="lazy">' +
+    "<span><b>" + htmlText(skill.name.split("/")[1] ?? skill.name) + "</b><small>" + htmlText(skill.name.split("/")[0] ?? "") + " · " + label(skill.category) + "</small></span></a>";
+  const gain = (skill: Skill) => board.covered > 0
+    ? '<span class="gain num">+' + compact(skill.gain) + "</span>"
+    : '<span class="gain num">' + t("perDay", { n: compact(skill.perDay) }) + "</span>";
+  const rising = board.rising.map((skill, index) => '<li class="srow"><span class="rk num">' + (index + 1) + "</span>" + who(skill) +
+    '<span class="desc">' + htmlText(skill.description ?? "") + "</span>" + gain(skill) + '<span class="stars num">★ ' + compact(skill.stars) + "</span></li>").join("");
+  const categories = board.categories.map((entry) => '<a class="cat" href="' + htmlText(link({ category: entry.category as (typeof SKILL_CATEGORIES)[number] })) + '"' + (entry.category === category ? ' aria-current="true"' : "") + ">" +
+    "<span><b>" + label(entry.category) + "</b><small>" + t("repos", { n: entry.count }) + " · ★ " + compact(entry.stars) + "</small></span>" + sparkline(entry.series) +
+    (board.covered > 0 ? '<span class="gain num">+' + compact(entry.gain) + "</span>" : "<span></span>") + "</a>").join("");
+  const reasons = (skill: Skill) => [
+    skill.lists > 0 ? t("inLists", { n: skill.lists }) : "",
+    skill.hnPoints > 0 ? t("hn", { n: skill.hnPoints }) : "",
+    skill.followers >= 500 ? t("followers", { n: compact(skill.followers) }) : "",
+    "★ " + t("perDay", { n: compact(skill.perDay) }),
+  ].filter(Boolean).map((reason) => "<span>" + reason + "</span>").join("");
+  const fresh = board.fresh.map((skill) => '<article class="fresh">' + who(skill) + "<p>" + htmlText(skill.description ?? "") + "</p>" +
+    '<div class="why">' + reasons(skill) + '</div><div class="fresh-foot"><span>' + t("madeOn", { date: day(skill.created) }) + '</span><b class="num">★ ' + compact(skill.stars) + "</b></div></article>").join("");
+  const top = board.top.map((skill, index) => '<li class="srow"><span class="rk num">' + (index + 1) + "</span>" + who(skill) +
+    '<span class="desc">' + htmlText(skill.description ?? "") + '</span><span></span><span class="stars num">★ ' + compact(skill.stars) + "</span></li>").join("");
+  return sitePage({
+    locale, page: "skills", title: t("skillsPageTitle"), description: t("skillsPageDescription"),
+    body: SKILLS_STYLE + '<div class="page-head"><span class="eyebrow">GitHub · ' + day(board.last) + "</span><h1>" + t("skillsHeading") + " <em>" + t("skillsEmphasis") + "</em></h1>" +
+      '<p class="sub">' + t("skillsLead", { n: board.tracked.toLocaleString("en-US"), first: day(board.first) }) + "</p></div>" + controls +
+      '<div class="skills-grid"><section class="box"><h2>' + t("risingTitle") + '</h2><p class="quiet">' + (board.covered > 0 ? t("risingSince", { n: board.covered }) : t("risingPace")) + '</p><ol class="slist">' + rising + "</ol></section>" +
+      '<section class="box"><h2>' + t("categoriesTitle") + '</h2><div class="cats">' + categories + "</div></section></div>" +
+      '<section class="fresh-wrap"><h2>' + t("freshTitle") + '</h2><p class="quiet">' + t("freshLead", { n: NEW_DAYS }) + '</p><div class="fresh-grid">' + fresh + "</div></section>" +
+      '<section class="box"><h2>' + t("topTitle") + '</h2><ol class="slist">' + top + "</ol></section>" +
+      '<p class="fine">' + t("skillsFine") + "</p>",
+  });
+}
+
+const SKILLS_STYLE = "<style>" + [
+  ".skills-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;align-items:start}",
+  ".box>h2,.fresh-wrap>h2{font-size:20px;margin:0}.box>.quiet,.fresh-wrap>.quiet{margin:4px 0 12px;font-size:13.5px;color:var(--muted)}",
+  ".slist{list-style:none;margin:0;padding:0}.srow{display:grid;grid-template-columns:28px minmax(0,190px) minmax(0,1fr) auto 70px;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}",
+  ".srow .rk{font-size:19px}.skill-who{display:flex;align-items:center;gap:10px;min-width:0;text-decoration:none}.skill-who b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+  ".skill-who>span{min-width:0}.skill-who small{display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.skill-who:hover b{color:var(--accent-2)}",
+  ".srow .desc{color:var(--text-2);font-size:13px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}",
+  ".gain{color:#4FD18B;font-size:18px;white-space:nowrap}.stars{text-align:right;color:var(--text-2);font-size:16px;white-space:nowrap}",
+  ".cats{display:grid;gap:6px}.cat{display:grid;grid-template-columns:minmax(0,1fr) 90px auto;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--panel-2);text-decoration:none;border:1px solid transparent}",
+  ".cat:hover,.cat[aria-current]{border-color:var(--accent)}.cat b{display:block;font-size:14.5px}.cat small{color:var(--muted);font-size:12px}",
+  ".spark{width:90px;height:28px}.spark polyline{fill:none;stroke:var(--accent-2);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.spark circle{fill:var(--accent-2)}",
+  ".fresh-wrap{margin:28px 0}.fresh-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}",
+  ".fresh{display:flex;flex-direction:column;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px}",
+  ".fresh p{margin:0;color:var(--text-2);font-size:13.5px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}",
+  ".why{display:flex;flex-wrap:wrap;gap:6px}.why span{font-size:12px;font-weight:700;color:var(--accent-2);background:rgb(123 97 255/.12);padding:3px 8px;border-radius:999px}",
+  ".fresh-foot{margin-top:auto;display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:12.5px}.fresh-foot b{font-size:18px;color:var(--text)}",
+  "@media (max-width:900px){.skills-grid,.fresh-grid{grid-template-columns:minmax(0,1fr)}}",
+  "@media (max-width:640px){.srow{grid-template-columns:24px minmax(0,1fr) auto;grid-template-areas:'rk who gain' 'rk desc stars'}.srow .rk{grid-area:rk}.srow .skill-who{grid-area:who}.srow .desc{grid-area:desc}.srow .gain{grid-area:gain;text-align:right}.srow .stars{grid-area:stars}.srow>span:empty{display:none}}",
+].join("") + "</style>";
+
 
 // ---- Downloads ----
 
