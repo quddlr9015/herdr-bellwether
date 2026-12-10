@@ -166,7 +166,7 @@ async function hnPoints(name: string): Promise<number> {
   return reply.hits.filter((hit) => hit.url?.toLowerCase().includes("github.com/" + name.toLowerCase())).reduce((sum, hit) => sum + (hit.points ?? 0), 0);
 }
 
-const REDDIT_AGENT = "league-of-tokens-server/1.0 (+https://leagueoftokens.kohanacloud.com)";
+const REDDIT_AGENT = "league-of-tokens-server/1.0 (+https://tokenmonster.app)";
 
 /** An application-only Reddit token, or null without a Reddit app. Reddit refuses searches without one. */
 async function redditToken(env: Env): Promise<string | null> {

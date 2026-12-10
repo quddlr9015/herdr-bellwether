@@ -8,6 +8,9 @@
   "preview_urls": false,
   "routes": [
     { "pattern": "herdr-rank-api.kohanacloud.com", "custom_domain": true },
+    { "pattern": "tokenmonster.app", "custom_domain": true },
+    // The old website address and www only redirect to tokenmonster.app (src/index.ts).
+    { "pattern": "www.tokenmonster.app", "custom_domain": true },
     { "pattern": "leagueoftokens.kohanacloud.com", "custom_domain": true }
   ],
   "observability": { "enabled": true },

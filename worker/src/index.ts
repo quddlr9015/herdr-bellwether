@@ -9,7 +9,7 @@ import { FAMILIES, PRICING, PRICING_VERSION, PROVIDERS } from "./pricing";
 import { countryOf, saveUpload } from "./usage";
 import { parseUpload } from "./validate";
 import { DOWNLOADS, type DownloadTarget, downloadRedirect, joinPage, privacyPage, robotsPage, sitemapPage } from "./pages";
-import { SITE_PAGES, localePath, pathLocale, pathPage, preferredSiteLocale, sitePath } from "./site-locales";
+import { REDIRECTED_SITE_HOSTS, SITE_ORIGIN, SITE_PAGES, localePath, pathLocale, pathPage, preferredSiteLocale, sitePath } from "./site-locales";
 import { downloadPage, homePage, modelsPage, rankPage, skillsPage } from "./site";
 import { MODEL_METRICS, MODEL_PERIODS, type ModelMetric, type ModelPeriod, modelBoard } from "./models";
 import { createLeague, joinLeague, leaveLeague, myLeagues, parseInviteCode, parseLeagueName, renameLeague, requireMember } from "./leagues";
@@ -386,6 +386,8 @@ async function cleanUp(env: Env, nowMs: number): Promise<void> {
 export default {
   async fetch(request, env, ctx): Promise<Response> {
     try {
+      const url = new URL(request.url);
+      if (REDIRECTED_SITE_HOSTS.includes(url.hostname)) return Response.redirect(SITE_ORIGIN + url.pathname + url.search, 308);
       return await route(request, env, ctx);
     } catch (error) {
       if (error instanceof HttpError) {

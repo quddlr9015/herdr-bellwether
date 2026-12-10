@@ -23,7 +23,7 @@ it("publishes stable language paths and the canonical sitemap URL", async () => 
   expect(pathLocale("/v1/")).toBeUndefined();
   const sitemap = await sitemapPage().text();
   for (const path of ["/en/", "/ko/", "/ja/", "/zh-hans/", "/privacy"]) {
-    expect(sitemap).toContain(`<loc>https://leagueoftokens.kohanacloud.com${path}</loc>`);
+    expect(sitemap).toContain(`<loc>https://tokenmonster.app${path}</loc>`);
   }
-  expect(await robotsPage().text()).toContain("Sitemap: https://leagueoftokens.kohanacloud.com/sitemap.xml");
+  expect(await robotsPage().text()).toContain("Sitemap: https://tokenmonster.app/sitemap.xml");
 });

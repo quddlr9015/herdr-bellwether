@@ -1,4 +1,6 @@
-export const SITE_ORIGIN = "https://leagueoftokens.kohanacloud.com";
+export const SITE_ORIGIN = "https://tokenmonster.app";
+/** Hosts that send every visit to the same path on SITE_ORIGIN: the website's old address and www. */
+export const REDIRECTED_SITE_HOSTS = ["leagueoftokens.kohanacloud.com", "www.tokenmonster.app"];
 export const SITE_LOCALES = ["en", "ko", "ja", "zh-Hans"] as const;
 export type SiteLocale = typeof SITE_LOCALES[number];
 export const DEFAULT_LOCALE: SiteLocale = "en";
