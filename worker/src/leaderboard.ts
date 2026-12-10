@@ -34,6 +34,7 @@ interface Totals {
 interface TotalsRow extends Totals {
   user_id: number;
   login: string;
+  handle: string | null;
   /** Set only for accounts that chose to show their flag (and share their country). */
   flag: string | null;
   avatar_choice: string;
@@ -59,6 +60,7 @@ const entryOf = (origin: string, offset = 0) => (row: TotalsRow, index: number) 
   rank: offset + index + 1,
   previous_rank: row.previous_rank,
   login: row.login,
+  handle: row.handle,
   avatar_url: avatarUrlOf(origin, { id: row.user_id, ...row }),
   country: row.flag,
   github: row.github,
@@ -87,7 +89,7 @@ function boardRows(env: Env, column: string, who: string, whoBindings: unknown[]
        SELECT t.user_id, ROW_NUMBER() OVER (ORDER BY t.${column} DESC, t.user_id ASC) AS place
        FROM period_totals t JOIN users u ON u.id = t.user_id
        WHERE t.period = ?2 AND ${who} AND t.${column} > 0)
-     SELECT t.user_id, u.login, u.avatar_url, t.tokens, t.cost_micros, t.commits, before.place AS previous_rank,
+     SELECT t.user_id, u.login, u.handle, u.avatar_url, t.tokens, t.cost_micros, t.commits, before.place AS previous_rank,
        CASE WHEN ${FLAGGED} THEN u.country END AS flag, u.avatar_choice, u.avatar_version,
        (SELECT i.name FROM identities i WHERE i.user_id = t.user_id AND i.provider = 'github' ORDER BY i.created_at LIMIT 1) AS github,
        (SELECT MAX(d.updated_at) FROM device_days d WHERE d.user_id = t.user_id) AS seen_at
@@ -304,12 +306,12 @@ export async function standing(
   return { period, metric, family: board, country, rank, ...present(totals), nearby };
 }
 
-/** A public account's last 30 days and its week and month totals, or null when it is not public. */
+/** A public account's last 30 days and its week and month totals, by its login or its handle, or null when it is not public. */
 export async function profile(env: Env, origin: string, login: string, nowMs: number) {
   const user = await env.DB.prepare(
-    `SELECT u.id, u.login, u.avatar_url, u.avatar_choice, u.avatar_version, u.created_at FROM users u
-     WHERE u.login_key = ?1 AND ${PUBLIC}`,
-  ).bind(loginKey(login)).first<{ id: number; login: string; avatar_url: string | null; avatar_choice: string; avatar_version: number; created_at: number }>();
+    `SELECT u.id, u.login, u.handle, u.avatar_url, u.avatar_choice, u.avatar_version, u.created_at FROM users u
+     WHERE (u.login_key = ?1 OR u.handle = ?2) AND ${PUBLIC} ORDER BY u.handle = ?2 DESC LIMIT 1`,
+  ).bind(loginKey(login), login.replace(/^@/, "").toLowerCase()).first<{ id: number; login: string; handle: string | null; avatar_url: string | null; avatar_choice: string; avatar_version: number; created_at: number }>();
   if (!user) return null;
   const today = utcDay(nowMs);
   const from = utcDay(nowMs - (PROFILE_DAYS - 1) * DAY_MS);
@@ -327,6 +329,7 @@ export async function profile(env: Env, origin: string, login: string, nowMs: nu
   });
   return {
     login: user.login,
+    handle: user.handle,
     avatar_url: avatarUrlOf(origin, user),
     joined: new Date(user.created_at).toISOString().slice(0, 10),
     week: present(byPeriod.get(week) ?? empty),

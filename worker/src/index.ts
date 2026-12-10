@@ -1,5 +1,5 @@
 import { avatarUrlOf, deleteAvatar, parseAvatar, readAvatar, saveAvatar } from "./avatars";
-import { changeLogin, identitiesOf, linkIdentity, mergeAccounts, mergeSource, signInWith, unlinkIdentity, loginAvailability } from "./accounts";
+import { changeHandle, changeLogin, handleAvailability, handleChangeableAt, identitiesOf, linkIdentity, mergeAccounts, mergeSource, signInWith, unlinkIdentity, loginAvailability } from "./accounts";
 import { deleteAccount, endSession, parseProvider, pollDeviceFlow, providersOf, requireUser, startDeviceFlow, updateSettings } from "./auth";
 import { DAY_MS, dayStartMs, type PeriodKind, utcDay } from "./dates";
 import type { Env, RateLimiter } from "./env";
@@ -36,7 +36,7 @@ const JOIN_PATH = /^\/join\/([A-Za-z0-9-]{1,20})$/;
 const MAX_AVATAR_REQUEST_BYTES = 100 * 1024;
 const KNOWN_PATHS = [
   "/v1/health", "/v1/pricing", "/v1/updates", "/v1/leaderboard", "/v1/countries", "/v1/auth/device", "/v1/auth/token", "/v1/auth/logout",
-  "/v1/me", "/v1/me/avatar", "/v1/me/merge", "/v1/me/seasons", "/v1/me/login-check", "/v1/usage", "/v1/leagues", "/v1/leagues/join", "/v1/models",
+  "/v1/me", "/v1/me/avatar", "/v1/me/merge", "/v1/me/seasons", "/v1/me/login-check", "/v1/me/handle-check", "/v1/usage", "/v1/leagues", "/v1/leagues/join", "/v1/models",
 ];
 
 async function limit(limiter: RateLimiter, key: string): Promise<void> {
@@ -202,6 +202,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({
         user: {
           login: user.login, login_source: user.login_source, avatar_url: avatarUrlOf(url.origin, user),
+          // The account's own name, and when it may be changed next (null: now). Clients from before handles ignore them.
+          handle: user.handle, handle_changeable_at: handleChangeableAt(user), handle_chosen: user.handle_changed_at !== null,
           // The provider picture (GitHub's, else Google's), offered even while another is shown; named before Google sign-in.
           github_avatar_url: user.avatar_url, country: user.country, identities: await identitiesOf(env, user.id),
         },
@@ -223,9 +225,11 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const user = await signedIn(request, env, nowMs);
       await limit(env.WRITE_LIMITER, `user:${user.id}`);
       const body = await readJson(request, 1024);
-      const login = (body as { login?: unknown } | null)?.login;
+      const { login, handle } = (body as { login?: unknown; handle?: unknown } | null) ?? {};
+      // The handle first: when it is refused, the name is not changed either.
+      const newHandle = handle === undefined ? user.handle : await changeHandle(env, user, handle, nowMs);
       const changed = login === undefined ? user.login : await changeLogin(env, user, login, nowMs);
-      return json({ login: changed, settings: await updateSettings(env, user, body, nowMs) });
+      return json({ login: changed, handle: newHandle, settings: await updateSettings(env, user, body, nowMs) });
     }
 
     // Whether a login is free and allowed, asked while it is typed: { available, reason: null | "bad_login" | "login_taken" }.
@@ -233,6 +237,13 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const user = await signedIn(request, env, nowMs);
       await limit(env.READ_LIMITER, `user:${user.id}`);
       return json(await loginAvailability(env, user, url.searchParams.get("login")));
+    }
+
+    // Whether a handle is free and allowed: { available, reason: null | "bad_handle" | "handle_taken" }.
+    case "GET /v1/me/handle-check": {
+      const user = await signedIn(request, env, nowMs);
+      await limit(env.READ_LIMITER, `user:${user.id}`);
+      return json(await handleAvailability(env, user, url.searchParams.get("handle")));
     }
 
     case "POST /v1/me/merge": {

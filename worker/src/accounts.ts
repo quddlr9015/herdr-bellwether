@@ -124,6 +124,7 @@ export async function signInWith(env: Env, identity: Identity, nowMs: number) {
     ).bind(login, keepsGitHubLogin ? "github" : "generated", identity.avatar_url, nowMs, loginKey(login)).first<{ id: number }>();
     userId = created!.id;
     await insertIdentity(env, userId, identity, nowMs).run();
+    await env.DB.prepare("UPDATE users SET handle = ?2 WHERE id = ?1").bind(userId, await newHandle(env, userId, identity)).run();
   }
   const token = await createSession(env, userId, nowMs);
   const user = await env.DB.prepare("SELECT login, avatar_url FROM users WHERE id = ?1").bind(userId).first<{ login: string; avatar_url: string | null }>();
@@ -250,4 +251,58 @@ export async function changeLogin(env: Env, user: SessionUser, value: unknown, n
   if (await loginTaken(env, login, user.id)) throw new HttpError(409, "login_taken", "Someone already uses that login.");
   await env.DB.prepare("UPDATE users SET login = ?2, login_key = ?4, login_source = 'chosen', updated_at = ?3 WHERE id = ?1").bind(user.id, login, nowMs, loginKey(login)).run();
   return login;
+}
+
+// ---- Handles ----
+
+/** A handle: 3 to 20 lowercase letters, digits, "_", "." or "-", starting and ending with a letter or digit. */
+const HANDLE = /^[a-z0-9](?:[a-z0-9_.-]{1,18})[a-z0-9]$/;
+/** Handles kept for one account: the maker's. */
+const RESERVED_HANDLES: Record<string, number> = { bivr: 68423627, admin: 68423627 };
+/** Days between two changes of a handle; the first change after the handle was given out needs no wait. */
+export const HANDLE_DAYS = 30;
+
+/** The handle as stored (lower case, no spaces around it), or null when it is not one. */
+export function handleOf(value: unknown): string | null {
+  const handle = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return HANDLE.test(handle) ? handle : null;
+}
+
+/** Whether a handle is kept for another account, or taken by one. */
+async function handleTaken(env: Env, handle: string, exceptUserId = 0): Promise<boolean> {
+  const owner = RESERVED_HANDLES[handle];
+  if (owner !== undefined) return owner !== exceptUserId;
+  const row = await env.DB.prepare("SELECT 1 AS taken FROM users WHERE handle = ?1 AND id != ?2").bind(handle, exceptUserId).first();
+  return row !== null;
+}
+
+/** Whether the signed-in account could take this handle, for the panel to say so while it is typed. */
+export async function handleAvailability(env: Env, user: SessionUser, value: unknown) {
+  const handle = handleOf(value);
+  if (handle === null) return { available: false, reason: "bad_handle" };
+  if (handle === user.handle) return { available: true, reason: null };
+  if (await handleTaken(env, handle, user.id)) return { available: false, reason: "handle_taken" };
+  return { available: true, reason: null };
+}
+
+/** When the account may change its handle again (ms), or null when it may now. */
+export const handleChangeableAt = (user: SessionUser) =>
+  user.handle_changed_at === null ? null : user.handle_changed_at + HANDLE_DAYS * 24 * 60 * 60 * 1000;
+
+/** Changes the signed-in account's handle, at most once in HANDLE_DAYS, and returns it. */
+export async function changeHandle(env: Env, user: SessionUser, value: unknown, nowMs: number): Promise<string> {
+  const handle = handleOf(value);
+  if (handle === null) throw new HttpError(400, "bad_handle", "Use 3 to 20 lowercase letters, digits, _ . or -, starting and ending with a letter or digit.");
+  if (handle === user.handle) return handle;
+  const changeable = handleChangeableAt(user);
+  if (changeable !== null && changeable > nowMs) throw new HttpError(429, "handle_too_soon", "A handle can be changed once in " + HANDLE_DAYS + " days.");
+  if (await handleTaken(env, handle, user.id)) throw new HttpError(409, "handle_taken", "Someone already uses that handle.");
+  await env.DB.prepare("UPDATE users SET handle = ?2, handle_changed_at = ?3, updated_at = ?3 WHERE id = ?1").bind(user.id, handle, nowMs).run();
+  return handle;
+}
+
+/** A new account's handle: its GitHub login when that fits and is free, else "user" and its id. */
+async function newHandle(env: Env, userId: number, identity: Identity): Promise<string> {
+  const github = identity.provider === "github" ? handleOf(identity.name) : null;
+  return github && !(await handleTaken(env, github, userId)) ? github : "user" + userId;
 }

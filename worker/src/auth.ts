@@ -17,6 +17,10 @@ export type Provider = (typeof PROVIDERS)[number];
 export interface SessionUser {
   id: number;
   login: string;
+  /** The account's own name, lowercase letters and digits; the login is the name it shows. */
+  handle: string;
+  /** When the handle was last changed by its owner (ms), or null while it is the one given out. */
+  handle_changed_at: number | null;
   /** 'github' follows the GitHub login, 'chosen' was picked by the owner, 'generated' was made up at sign-up. */
   login_source: string;
   avatar_url: string | null;
@@ -210,10 +214,10 @@ export async function requireUser(request: Request, env: Env, nowMs: number): Pr
   if (!match?.[1]) throw new HttpError(401, "unauthorized");
   const tokenHash = await sha256Hex(match[1]);
   const row = await env.DB.prepare(
-    `SELECT s.expires_at, u.id, u.login, u.login_source, u.avatar_url, u.listed, u.share_commits, u.share_country, u.show_flag, u.country,
+    `SELECT s.expires_at, u.id, u.login, u.handle, u.handle_changed_at, u.login_source, u.avatar_url, u.listed, u.share_commits, u.share_country, u.show_flag, u.country,
        u.avatar_choice, u.avatar_version, u.custom_avatar IS NOT NULL AS has_custom_avatar FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ?1`,
-  ).bind(tokenHash).first<{ expires_at: number; id: number; login: string; login_source: string; avatar_url: string | null; listed: number; share_commits: number; share_country: number; show_flag: number; country: string | null;
+  ).bind(tokenHash).first<{ expires_at: number; id: number; login: string; handle: string; handle_changed_at: number | null; login_source: string; avatar_url: string | null; listed: number; share_commits: number; share_country: number; show_flag: number; country: string | null;
     avatar_choice: string; avatar_version: number; has_custom_avatar: number }>();
   if (!row || row.expires_at <= nowMs) throw new HttpError(401, "unauthorized");
   if (row.expires_at - nowMs < RENEW_WITHIN_DAYS * DAY_MS) {
@@ -223,6 +227,8 @@ export async function requireUser(request: Request, env: Env, nowMs: number): Pr
   return {
     id: row.id,
     login: row.login,
+    handle: row.handle,
+    handle_changed_at: row.handle_changed_at,
     login_source: row.login_source,
     avatar_url: row.avatar_url,
     listed: row.listed === 1,

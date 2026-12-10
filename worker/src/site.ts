@@ -397,7 +397,8 @@ export async function rankPage(env: Env, locale: SiteLocale, url: URL): Promise<
     const value = metric === "cost" ? entry.cost_usd : entry.tokens;
     return '<li class="row"><span class="rk num">' + entry.rank + "</span>" + moveBadge(entry.rank, entry.previous_rank) +
       '<span class="who"><img class="face" src="' + htmlText(entry.avatar_url ?? "") + '" alt="" width="32" height="32" loading="lazy"><span><b>' + htmlText(entry.login) + "</b>" +
-      (family ? "<small>" + makerLogo(family, 12) + t("mostly", { maker: makerName(t, family) }) + "</small>" : "") + "</span></span>" +
+      // The handle tells apart people who show the same name.
+      "<small>" + (entry.handle ? "@" + htmlText(entry.handle) + (family ? " · " : "") : "") + (family ? makerLogo(family, 12) + t("mostly", { maker: makerName(t, family) }) : "") + "</small></span></span>" +
       '<span class="bar"><i style="width:' + (value / leader) * 100 + '%"></i></span>' +
       '<span class="num t">' + tokensText(entry.tokens) + '</span><span class="num c">' + moneyText(entry.cost_usd) + "</span></li>";
   }).join("");
