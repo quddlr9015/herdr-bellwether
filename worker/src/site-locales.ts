@@ -15,6 +15,20 @@ export function pathLocale(path: string): SiteLocale | undefined {
   return SITE_LOCALES.find((locale) => path === localePath(locale) || path + "/" === localePath(locale));
 }
 
+/** The website's pages besides the home page, each under every language ("/ko/models"). */
+export const SITE_PAGES = ["rank", "models", "download"] as const;
+export type SitePage = "home" | (typeof SITE_PAGES)[number];
+
+export const sitePath = (locale: SiteLocale, page: SitePage) => localePath(locale) + (page === "home" ? "" : page);
+
+/** The language and page of a website path ("/ko/models"), or undefined for other paths. */
+export function pathPage(path: string): { locale: SiteLocale; page: SitePage } | undefined {
+  const [, prefix, rest] = /^\/([a-z-]+)\/([a-z]+)\/?$/.exec(path) ?? [];
+  const locale = prefix ? pathLocale("/" + prefix + "/") : undefined;
+  const page = SITE_PAGES.find((name) => name === rest);
+  return locale && page ? { locale, page } : undefined;
+}
+
 function matchLanguage(tag: string): SiteLocale | undefined {
   const normalized = tag.toLowerCase();
   const primary = normalized.split("-")[0];
@@ -88,6 +102,65 @@ export const SITE_COPY = {
   macWinNote: ["The Mac apps are signed and notarized by Apple. Windows may show a warning when you first open the unsigned installer.", "Mac 앱은 Apple 서명과 공증을 받았습니다. Windows 설치 파일은 아직 서명되지 않아 처음 실행할 때 경고가 표시될 수 있어요.", "Mac版はAppleの署名と公証を受けています。Windows版のインストーラーは未署名のため、初回実行時に警告が表示される場合があります。", "Mac 应用已通过 Apple 签名和公证。Windows 安装包尚未签名，首次运行时可能出现警告。"],
   linuxNote: ["For Linux, make the AppImage executable (chmod +x). The tray icon needs a desktop with system tray support, such as GNOME with AppIndicator.", "Linux에서 AppImage에 실행 권한을 주세요(chmod +x). 트레이 아이콘을 보려면 GNOME의 AppIndicator처럼 시스템 트레이를 지원하는 환경이 필요합니다.", "LinuxではAppImageに実行権限を付けてください（chmod +x）。トレイアイコンにはGNOMEのAppIndicatorなど、システムトレイのサポートが必要です。", "在 Linux 上，请为 AppImage 添加执行权限（chmod +x）。托盘图标需要桌面环境支持系统托盘，例如启用了 AppIndicator 的 GNOME。"],
   integrations: ["Also available as a {herdr} mod, on the same account and leaderboard.", "{herdr} 모드로도 쓸 수 있고, 계정과 랭킹은 같아요.", "{herdr} のモッドとしても使え、アカウントとランキングは共通です。", "也可作为 {herdr} 模组使用，账号和排行榜相同。"],
+  navHome: ["Home", "홈", "ホーム", "首页"],
+  navRank: ["Rankings", "사용자 순위", "ユーザーランキング", "用户排行"],
+  navModels: ["Models", "모델 순위", "モデルランキング", "模型排行"],
+  teaserModel: ["Most used model this month", "이번 달 가장 많이 쓴 모델", "今月いちばん使われたモデル", "本月用量最多的模型"],
+  teaserShare: ["of all tokens", "전체 토큰 중", "全トークン中", "占全部 Token"],
+  teaserPeople: ["This month's ranking", "이번 달 사용자 순위", "今月のユーザーランキング", "本月用户排行"],
+  teaserRiser: ["Rising this week", "이번 주 떠오르는 모델", "今週伸びているモデル", "本周上升最快的模型"],
+  riserUp: ["Up {n} in 7 days · {users} people", "7일 전보다 {n}계단 · {users}명 사용", "7日前から{n}位アップ · {users}人が利用", "比 7 天前上升 {n} 位 · {users} 人使用"],
+  riserNew: ["New this week · {users} people", "이번 주 처음 등장 · {users}명 사용", "今週初登場 · {users}人が利用", "本周新上榜 · {users} 人使用"],
+  seeModels: ["See the model rankings →", "모델 순위 보기 →", "モデルランキングを見る →", "查看模型排行 →"],
+  seeRank: ["See the full ranking →", "전체 순위 보기 →", "ランキングをすべて見る →", "查看完整排行 →"],
+  seeMore: ["More →", "자세히 →", "詳しく →", "了解更多 →"],
+  gathering: ["Still counting. Check back soon.", "아직 집계 중이에요.", "集計中です。", "统计中，请稍后再来。"],
+  place: ["#{n}", "{n}위", "{n}位", "第 {n} 名"],
+  periodMonth: ["This month", "이번 달", "今月", "本月"],
+  periodWeek: ["This week", "이번 주", "今週", "本周"],
+  periodDay: ["Today", "오늘", "今日", "今天"],
+  periodLastMonth: ["Last month", "지난달", "先月", "上月"],
+  periodSeven: ["Last 7 days", "최근 7일", "過去7日", "最近 7 天"],
+  metricTokens: ["Tokens", "토큰", "トークン", "Token"],
+  metricCost: ["API cost", "API 환산", "API換算", "API 折算"],
+  metricUsers: ["People", "쓰는 사람", "利用者", "使用人数"],
+  allAi: ["All AI", "모든 AI", "すべてのAI", "全部 AI"],
+  allModels: ["All", "전체", "すべて", "全部"],
+  others: ["Others", "기타", "その他", "其他"],
+  colPlayer: ["Player", "참가자", "参加者", "参与者"],
+  colModel: ["Model", "모델", "モデル", "模型"],
+  colChange: ["7 days", "7일", "7日", "7 天"],
+  mostly: ["Mostly {maker}", "주로 {maker}", "主に{maker}", "主要用 {maker}"],
+  rankHeading: ["Who used the most", "누가 가장 많이 썼을까", "いちばん使ったのは誰？", "谁用得最多"],
+  rankLead: ["Token usage of the {n} people on the public ranking. Costs are converted at API list prices.", "공개 순위에 참여한 {n}명의 토큰 사용량이에요. 금액은 API 정가로 환산했어요.", "公開ランキングに参加している{n}人のトークン使用量です。金額はAPI定価で換算しています。", "公开排行中 {n} 人的 Token 用量。金额按 API 标价折算。"],
+  showAll: ["Show places 11 to {n} →", "11위부터 {n}위까지 보기 →", "11位〜{n}位を見る →", "查看第 11 至 {n} 名 →"],
+  showTop: ["Show the top 10 only", "상위 10명만 보기", "上位10人だけ表示", "只看前 10 名"],
+  leaguesTitle: ["Leagues are in the app", "리그는 앱에서", "リーグはアプリで", "联赛在应用中"],
+  leaguesText: ["Private leagues for friends or teams are made in the app and joined with an invite link. You can leave the public ranking anytime in the app's settings.", "친구나 팀끼리만 보는 비공개 리그는 앱에서 만들고 초대 링크로 모여요. 공개 순위에 나오고 싶지 않다면 앱 설정에서 끌 수 있어요.", "友達やチームだけのプライベートリーグはアプリで作り、招待リンクで集まります。公開ランキングに出たくない場合はアプリの設定でオフにできます。", "好友或团队的私密联赛在应用中创建，通过邀请链接加入。不想出现在公开排行中，可随时在应用设置里关闭。"],
+  joinTitle: ["Want to be on the ranking?", "나도 순위에 올라가 볼까?", "ランキングに参加してみる？", "想登上排行榜？"],
+  joinText: ["Install the app and sign in with GitHub or Google: your usage joins this ranking right away.", "앱을 설치하고 GitHub나 Google로 로그인하면 내 사용량이 이 순위에 바로 올라가요.", "アプリを入れてGitHubかGoogleでログインすると、使用量がすぐこのランキングに加わります。", "安装应用并用 GitHub 或 Google 登录，你的用量会立即加入排行。"],
+  modelsHeading: ["The most used", "가장 많이 쓴", "いちばん使われている", "用量最多的"],
+  modelsEmphasis: ["AI models", "AI 모델", "AIモデル", "AI 模型"],
+  modelsLead: ["Tokens that {n} people actually used, added up by model. Costs are converted at API list prices.", "참여자 {n}명이 실제로 쓴 토큰을 모델별로 합쳤어요. 금액은 API 정가로 환산했어요.", "参加者{n}人が実際に使ったトークンをモデルごとに合計しています。金額はAPI定価で換算しています。", "汇总了 {n} 位参与者实际使用的 Token。金额按 API 标价折算。"],
+  makerShare: ["Share by maker · tokens", "회사별 점유율 · 토큰 기준", "メーカー別シェア · トークン", "各厂商占比 · Token"],
+  ofAll: ["Of all", "전체 중", "全体比", "占比"],
+  people: ["{n} people", "{n}명", "{n}人", "{n} 人"],
+  otherModels: ["{n} more models used by one person · {tokens} tokens", "한 명만 쓴 모델 {n}개 · {tokens} 토큰", "1人だけが使ったモデル{n}個 · {tokens}トークン", "仅 1 人使用的模型 {n} 个 · {tokens} Token"],
+  modelsFine: ["Counted only from the daily per-model token totals the app uploads. Prompts, code and file names are never collected. A model only one person used is not named.", "순위는 앱이 올린 날짜별·모델별 토큰 합계로만 셉니다. 프롬프트, 코드, 파일 이름은 수집하지 않아요. 한 명만 쓴 모델은 이름을 보여 주지 않아요.", "ランキングはアプリが送る日別・モデル別のトークン合計だけで数えます。プロンプト、コード、ファイル名は収集しません。1人だけが使ったモデルは名前を表示しません。", "排行只根据应用上传的每日、每个模型的 Token 合计计算，不收集提示词、代码和文件名。仅 1 人使用的模型不显示名称。"],
+  empty: ["Nothing here yet for this period.", "이 기간에는 아직 기록이 없어요.", "この期間の記録はまだありません。", "此期间暂无记录。"],
+  tokensWord: ["tokens", "토큰", "トークン", "Token"],
+  downloadLead: ["Install it and an icon appears in your menu bar (the system tray on Windows and Linux), reading your AI tools' logs on this computer.", "설치하면 메뉴 막대(Windows와 Linux는 시스템 트레이)에 아이콘이 생기고, AI 도구 기록을 이 컴퓨터에서 바로 읽어요.", "インストールするとメニューバー（WindowsとLinuxはシステムトレイ）にアイコンが現れ、このパソコンでAIツールの記録を読み取ります。", "安装后菜单栏（Windows 和 Linux 为系统托盘）会出现图标，直接在本机读取 AI 工具的日志。"],
+  step1: ["Install and open", "설치하고 열기", "インストールして開く", "安装并打开"],
+  step1Text: ["The first time, it reads the last 30 days and shows your usage.", "처음 열면 최근 30일 기록을 읽어 사용량을 보여 줘요.", "初回は過去30日の記録を読み取り、使用量を表示します。", "首次打开会读取最近 30 天的记录并显示用量。"],
+  step2: ["Signing in is optional", "로그인은 선택", "ログインは任意", "登录可选"],
+  step2Text: ["Sign in with GitHub or Google to join the rankings and leagues.", "GitHub나 Google로 로그인하면 순위와 리그에 참여해요.", "GitHubかGoogleでログインすると、ランキングとリーグに参加できます。", "用 GitHub 或 Google 登录即可参加排行和联赛。"],
+  step3: ["Your logs stay here", "기록은 이 컴퓨터에", "記録はこのパソコンに", "日志留在本机"],
+  step3Text: ["Prompts and code never leave your computer; only token totals are uploaded.", "프롬프트와 코드는 밖으로 나가지 않아요. 토큰 합계만 올라가요.", "プロンプトとコードは外に出ません。送られるのはトークンの合計だけです。", "提示词和代码不会离开你的电脑，只上传 Token 合计。"],
+  rankPageTitle: ["AI token usage ranking – League of Tokens", "AI 토큰 사용량 순위 – League of Tokens", "AIトークン使用量ランキング – League of Tokens", "AI Token 用量排行 – League of Tokens"],
+  rankPageDescription: ["Who used the most Claude Code, Codex and other AI coding tokens this month, with costs at API list prices.", "이번 달 Claude Code, Codex 등 AI 코딩 토큰을 가장 많이 쓴 사람들의 순위와 API 정가 환산 금액.", "今月Claude Code、Codexなどのコーディング用AIトークンをいちばん使った人のランキングとAPI定価換算額。", "本月 Claude Code、Codex 等 AI 编程 Token 用量最多的人，以及按 API 标价折算的金额。"],
+  modelsPageTitle: ["Most used AI models – League of Tokens", "가장 많이 쓴 AI 모델 순위 – League of Tokens", "いちばん使われているAIモデル – League of Tokens", "用量最多的 AI 模型 – League of Tokens"],
+  modelsPageDescription: ["Which AI models developers actually use most: tokens, people and API cost per model, from real usage of Claude Code, Codex and more.", "개발자들이 실제로 가장 많이 쓰는 AI 모델 순위. Claude Code, Codex 등의 실제 사용 기록으로 모델별 토큰, 사용자 수, API 환산 금액을 보여 줍니다.", "開発者が実際にいちばん使っているAIモデルのランキング。Claude Code、Codexなどの実際の利用記録から、モデル別のトークン、利用者数、API換算額を表示します。", "开发者实际用得最多的 AI 模型排行：根据 Claude Code、Codex 等的真实用量，展示各模型的 Token、使用人数和 API 折算金额。"],
+  downloadPageTitle: ["Download League of Tokens for Mac, Windows and Linux", "League of Tokens 다운로드 – Mac, Windows, Linux", "League of Tokensをダウンロード – Mac、Windows、Linux", "下载 League of Tokens – Mac、Windows、Linux"],
   privacy: ["Privacy policy", "개인정보 처리방침", "プライバシーポリシー", "隐私政策"],
   release: ["Release notes", "릴리스 노트", "リリースノート", "版本说明"],
 } as const;

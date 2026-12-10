@@ -2,6 +2,7 @@ import { hmacHex, hmacKey } from "./crypto";
 import { periodsTouching } from "./dates";
 import type { Env } from "./env";
 import { FAMILIES, costMicros, modelFamily, totalTokens } from "./pricing";
+import { publicModelName } from "./models";
 import type { Upload, UploadDay } from "./validate";
 
 /**
@@ -28,6 +29,20 @@ export function familyTotals({ day, rows }: UploadDay) {
     .map((family) => [day, family, byFamily.get(family)!.tokens, Math.round(byFamily.get(family)!.cost)] as const);
 }
 
+/** A day's tokens and cost per model, named as the models board shows it; models with no tokens left out. */
+export function modelTotals({ day, rows }: UploadDay) {
+  const byModel = new Map<string, { family: string; tokens: number; cost: number }>();
+  for (const row of rows) {
+    const model = publicModelName(row.model);
+    const total = byModel.get(model) ?? { family: modelFamily(row), tokens: 0, cost: 0 };
+    total.tokens += totalTokens(row);
+    total.cost += costMicros(row, day);
+    byModel.set(model, total);
+  }
+  return [...byModel].filter(([, total]) => total.tokens > 0)
+    .map(([model, total]) => [day, model, total.family, total.tokens, Math.round(total.cost)] as const);
+}
+
 /**
  * Stores one machine's day totals and refreshes the user's day/week/month totals,
  * all in one D1 batch (a single transaction). Uploading the same data again changes nothing.
@@ -48,6 +63,8 @@ export async function saveUpload(env: Env, userId: number, shareCommits: boolean
   );
 
   const familyDays = upload.days.flatMap(familyTotals);
+  const modelDays = upload.days.flatMap(modelTotals);
+  const uploadedDays = JSON.stringify(upload.days.map(({ day }) => day));
 
   await env.DB.batch([
     // The latest upload's country, for accounts that share it; an unknown country keeps the last known one.
@@ -65,11 +82,19 @@ export async function saveUpload(env: Env, userId: number, shareCommits: boolean
     // Family rows: the uploaded days are replaced whole, so a family that vanished from a day drops out.
     env.DB.prepare(
       `DELETE FROM device_family_days WHERE user_id = ?1 AND device_id = ?2 AND day IN (SELECT value FROM json_each(?3))`,
-    ).bind(userId, upload.deviceId, JSON.stringify(upload.days.map(({ day }) => day))),
+    ).bind(userId, upload.deviceId, uploadedDays),
     env.DB.prepare(
       `INSERT INTO device_family_days (user_id, device_id, day, family, tokens, cost_micros, updated_at)
        SELECT ?1, ?2, d.value ->> '$[0]', d.value ->> '$[1]', d.value ->> '$[2]', d.value ->> '$[3]', ?3 FROM json_each(?4) AS d`,
     ).bind(userId, upload.deviceId, nowMs, JSON.stringify(familyDays)),
+    // Model rows, replaced whole for the uploaded days in the same way.
+    env.DB.prepare(
+      `DELETE FROM device_model_days WHERE user_id = ?1 AND device_id = ?2 AND day IN (SELECT value FROM json_each(?3))`,
+    ).bind(userId, upload.deviceId, uploadedDays),
+    env.DB.prepare(
+      `INSERT INTO device_model_days (user_id, device_id, day, model, family, tokens, cost_micros, updated_at)
+       SELECT ?1, ?2, d.value ->> '$[0]', d.value ->> '$[1]', d.value ->> '$[2]', d.value ->> '$[3]', d.value ->> '$[4]', ?3 FROM json_each(?4) AS d`,
+    ).bind(userId, upload.deviceId, nowMs, JSON.stringify(modelDays)),
     ...refreshTotals(env, userId, upload.days.map(({ day }) => day), nowMs),
   ]);
 

@@ -193,6 +193,20 @@ export async function mergeAccounts(env: Env, user: SessionUser, from: number, n
          WHERE a.user_id = ?1 AND a.device_id = f.device_id AND a.day = f.day AND a.updated_at >= b.updated_at)
        ON CONFLICT DO NOTHING`,
     ).bind(into, from),
+    // Model rows the same way as family rows.
+    env.DB.prepare(
+      `DELETE FROM device_model_days AS f WHERE f.user_id = ?1 AND EXISTS (
+         SELECT 1 FROM device_days a JOIN device_days b ON b.user_id = ?2 AND b.device_id = a.device_id AND b.day = a.day
+         WHERE a.user_id = ?1 AND a.device_id = f.device_id AND a.day = f.day AND b.updated_at > a.updated_at)`,
+    ).bind(into, from),
+    env.DB.prepare(
+      `INSERT INTO device_model_days (user_id, device_id, day, model, family, tokens, cost_micros, updated_at)
+       SELECT ?1, f.device_id, f.day, f.model, f.family, f.tokens, f.cost_micros, f.updated_at FROM device_model_days f
+       WHERE f.user_id = ?2 AND NOT EXISTS (
+         SELECT 1 FROM device_days a JOIN device_days b ON b.user_id = ?2 AND b.device_id = a.device_id AND b.day = a.day
+         WHERE a.user_id = ?1 AND a.device_id = f.device_id AND a.day = f.day AND a.updated_at >= b.updated_at)
+       ON CONFLICT DO NOTHING`,
+    ).bind(into, from),
     env.DB.prepare(
       `INSERT INTO device_days (user_id, device_id, day, tokens, cost_micros, updated_at)
        SELECT ?1, device_id, day, tokens, cost_micros, updated_at FROM device_days WHERE user_id = ?2

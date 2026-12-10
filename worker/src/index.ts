@@ -8,8 +8,10 @@ import { type Board, METRICS, type Metric, countries, leaderboard, leagueBoard, 
 import { FAMILIES, PRICING, PRICING_VERSION, PROVIDERS } from "./pricing";
 import { countryOf, saveUpload } from "./usage";
 import { parseUpload } from "./validate";
-import { DOWNLOADS, type DownloadTarget, downloadRedirect, homePage, joinPage, privacyPage, robotsPage, sitemapPage } from "./pages";
-import { localePath, pathLocale, preferredSiteLocale } from "./site-locales";
+import { DOWNLOADS, type DownloadTarget, downloadRedirect, joinPage, privacyPage, robotsPage, sitemapPage } from "./pages";
+import { SITE_PAGES, localePath, pathLocale, pathPage, preferredSiteLocale, sitePath } from "./site-locales";
+import { downloadPage, homePage, modelsPage, rankPage } from "./site";
+import { MODEL_METRICS, MODEL_PERIODS, type ModelMetric, type ModelPeriod, modelBoard } from "./models";
 import { createLeague, joinLeague, leaveLeague, myLeagues, parseInviteCode, parseLeagueName, renameLeague, requireMember } from "./leagues";
 import { clientUpdates } from "./updates";
 import { finalizeSeasons, seasonsOf } from "./seasons";
@@ -17,6 +19,8 @@ import { finalizeSeasons, seasonsOf } from "./seasons";
 const MAX_UPLOAD_BYTES = 512 * 1024;
 const PUBLIC_TTL_S = 60;
 const PRICING_TTL_S = 60 * 60;
+/** The website's pages read the boards, so they are cached at the edge like the boards, a little longer. */
+const SITE_TTL_S = 5 * 60;
 const UPDATES_TTL_S = 5 * 60;
 const HISTORY_DAYS = 400;
 const PERIOD_KINDS: readonly PeriodKind[] = ["day", "week", "month"];
@@ -31,7 +35,7 @@ const JOIN_PATH = /^\/join\/([A-Za-z0-9-]{1,20})$/;
 const MAX_AVATAR_REQUEST_BYTES = 100 * 1024;
 const KNOWN_PATHS = [
   "/v1/health", "/v1/pricing", "/v1/updates", "/v1/leaderboard", "/v1/countries", "/v1/auth/device", "/v1/auth/token", "/v1/auth/logout",
-  "/v1/me", "/v1/me/avatar", "/v1/me/merge", "/v1/me/seasons", "/v1/me/login-check", "/v1/usage", "/v1/leagues", "/v1/leagues/join",
+  "/v1/me", "/v1/me/avatar", "/v1/me/merge", "/v1/me/seasons", "/v1/me/login-check", "/v1/usage", "/v1/leagues", "/v1/leagues/join", "/v1/models",
 ];
 
 async function limit(limiter: RateLimiter, key: string): Promise<void> {
@@ -92,13 +96,28 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
 
   if (request.method === "GET" || request.method === "HEAD") {
     const locale = pathLocale(url.pathname);
+    const sitePage = pathPage(url.pathname);
+    // A page asked for without a language ("/models") opens in the visitor's.
+    const bare = SITE_PAGES.find((name) => url.pathname === "/" + name || url.pathname === "/" + name + "/");
     let page: Response | undefined;
-    if (url.pathname === "/") page = await homePage(preferredSiteLocale(request.headers), true);
+    if (url.pathname === "/") {
+      // Answered per visitor's language, so not cached; it reads the boards, so it counts against the read limit.
+      await limit(env.READ_LIMITER, clientIp(request));
+      page = await homePage(env, preferredSiteLocale(request.headers), true);
+    }
     else if (locale) {
       const canonicalPath = localePath(locale);
       page = url.pathname === canonicalPath
-        ? await homePage(locale)
+        ? await cachedPublic(request, env, ctx, url.origin + canonicalPath, SITE_TTL_S, () => homePage(env, locale))
         : Response.redirect(new URL(canonicalPath + url.search, url).href, 308);
+    } else if (sitePage) {
+      const { locale: pageLocale, page: name } = sitePage;
+      if (url.pathname !== sitePath(pageLocale, name)) page = Response.redirect(new URL(sitePath(pageLocale, name) + url.search, url).href, 308);
+      else if (name === "rank") page = await cachedPublic(request, env, ctx, url.href, SITE_TTL_S, () => rankPage(env, pageLocale, url));
+      else if (name === "models") page = await cachedPublic(request, env, ctx, url.href, SITE_TTL_S, () => modelsPage(env, pageLocale, url));
+      else page = await downloadPage(pageLocale);
+    } else if (bare) {
+      page = Response.redirect(new URL(sitePath(preferredSiteLocale(request.headers), bare) + url.search, url).href, 302);
     } else if (url.pathname === "/privacy") page = privacyPage();
     else if (url.pathname === "/robots.txt") page = robotsPage();
     else if (url.pathname === "/sitemap.xml") page = sitemapPage();
@@ -126,6 +145,18 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const cacheUrl = `${url.origin}/v1/leaderboard?period=${kind}&metric=${metric}&date=${day}&family=${board}&country=${country ?? ""}&offset=${offset}`;
       return cachedPublic(request, env, ctx, cacheUrl, PUBLIC_TTL_S, async () =>
         json({ ...(await leaderboard(env, url.origin, kind, metric, day, board, country, offset)), generated_at: new Date(nowMs).toISOString() }));
+    }
+
+    case "GET /v1/models": {
+      // The models board the website shows: period month, last-month or week (the last 7 days); metric tokens, users or cost.
+      const period = url.searchParams.get("period") ?? "month";
+      const metric = url.searchParams.get("metric") ?? "tokens";
+      if (!(MODEL_PERIODS as readonly string[]).includes(period)) throw new HttpError(400, "bad_period");
+      if (!(MODEL_METRICS as readonly string[]).includes(metric)) throw new HttpError(400, "bad_metric");
+      const today = utcDay(nowMs);
+      const cacheUrl = url.origin + "/v1/models?period=" + period + "&metric=" + metric + "&date=" + today;
+      return cachedPublic(request, env, ctx, cacheUrl, PUBLIC_TTL_S, async () =>
+        json({ ...(await modelBoard(env, period as ModelPeriod, metric as ModelMetric, today)), generated_at: new Date(nowMs).toISOString() }));
     }
 
     case "GET /v1/countries": {
