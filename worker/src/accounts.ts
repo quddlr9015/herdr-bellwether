@@ -301,8 +301,65 @@ export async function changeHandle(env: Env, user: SessionUser, value: unknown, 
   return handle;
 }
 
-/** A new account's handle: its GitHub login when that fits and is free, else "user" and its id. */
+/** A new account's handle: from its GitHub login, else its name (Korean romanized), always free. */
 async function newHandle(env: Env, userId: number, identity: Identity): Promise<string> {
-  const github = identity.provider === "github" ? handleOf(identity.name) : null;
-  return github && !(await handleTaken(env, github, userId)) ? github : "user" + userId;
+  return handleFor(env, userId, identity.provider === "github" ? identity.name : null, identity.suggestion ?? identity.name ?? "")
+}
+
+/** Hangul in Revised Romanization, syllable by syllable: initial, vowel and final letters. */
+const INITIALS = ["g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "", "j", "jj", "ch", "k", "t", "p", "h"];
+const VOWELS = ["a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae", "oe", "yo", "u", "wo", "we", "wi", "yu", "eu", "ui", "i"];
+const FINALS = ["", "k", "k", "k", "n", "n", "n", "t", "l", "k", "m", "p", "l", "l", "p", "l", "m", "p", "p", "t", "t", "ng", "t", "t", "k", "t", "p", "t"];
+
+/**
+ * A handle made from a name: Korean romanized, accents dropped, other letters and digits kept, the rest joined by "-",
+ * cut to 20 at a syllable or letter; null when nothing usable is left (a name of emoji only, say).
+ */
+export function handleFrom(name: string): string | null {
+  const pieces: string[] = [];
+  for (const char of name.normalize("NFC")) {
+    const code = char.codePointAt(0)! - 0xac00;
+    if (code >= 0 && code < 11172) pieces.push(INITIALS[Math.floor(code / 588)]! + VOWELS[Math.floor((code % 588) / 28)]! + FINALS[code % 28]!);
+    else {
+      const plain = char.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+      pieces.push(/^[a-z0-9]+$/.test(plain) ? plain : "-");
+    }
+  }
+  let handle = "";
+  for (const piece of pieces) {
+    if ((handle + piece).replace(/-+/g, "-").length > 20) break;
+    handle = (handle + piece).replace(/-+/g, "-");
+  }
+  return handleOf(handle.replace(/^[-_.]+|[-_.]+$/g, ""));
+}
+
+/** The first of base, base2, base3 … that no account has and is not kept, shortening base to fit 20. */
+async function freeHandle(env: Env, base: string, userId: number): Promise<string> {
+  if (!(await handleTaken(env, base, userId))) return base;
+  for (let n = 2; ; n++) {
+    const handle = base.slice(0, 20 - String(n).length).replace(/[-_.]+$/, "") + n;
+    if (!(await handleTaken(env, handle, userId))) return handle;
+  }
+}
+
+/** A handle for an account from its GitHub login, else from its name, else a made-up one, always free. */
+async function handleFor(env: Env, userId: number, github: string | null, name: string): Promise<string> {
+  const base = (github ? handleOf(github) : null) ?? handleFrom(name) ?? "player" + (1000 + (userId % 9000));
+  return freeHandle(env, base, userId);
+}
+
+/**
+ * Accounts still on the placeholder handle the switch to handles gave them ("user" and their id) get one made from
+ * their GitHub login or their name. Run by the daily job and when an account loads, so nobody has to pick one.
+ */
+export async function fillHandles(env: Env, onlyUserId: number | null = null) {
+  const { results } = await env.DB.prepare(
+    "SELECT u.id, u.login, (SELECT i.name FROM identities i WHERE i.user_id = u.id AND i.provider = 'github' ORDER BY i.created_at LIMIT 1) AS github " +
+    "FROM users u WHERE u.handle = 'user' || u.id AND u.handle_changed_at IS NULL AND (?1 IS NULL OR u.id = ?1)",
+  ).bind(onlyUserId).all<{ id: number; login: string; github: string | null }>();
+  for (const row of results) {
+    const handle = await handleFor(env, row.id, row.github, row.login);
+    await env.DB.prepare("UPDATE users SET handle = ?2 WHERE id = ?1 AND handle = 'user' || id").bind(row.id, handle).run();
+  }
+  return results.length;
 }

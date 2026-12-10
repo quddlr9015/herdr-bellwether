@@ -1,5 +1,5 @@
 import { avatarUrlOf, deleteAvatar, parseAvatar, readAvatar, saveAvatar } from "./avatars";
-import { changeHandle, changeLogin, handleAvailability, handleChangeableAt, identitiesOf, linkIdentity, mergeAccounts, mergeSource, signInWith, unlinkIdentity, loginAvailability } from "./accounts";
+import { changeHandle, changeLogin, fillHandles, handleAvailability, handleChangeableAt, identitiesOf, linkIdentity, mergeAccounts, mergeSource, signInWith, unlinkIdentity, loginAvailability } from "./accounts";
 import { deleteAccount, endSession, parseProvider, pollDeviceFlow, providersOf, requireUser, startDeviceFlow, updateSettings } from "./auth";
 import { DAY_MS, dayStartMs, type PeriodKind, utcDay } from "./dates";
 import type { Env, RateLimiter } from "./env";
@@ -194,7 +194,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     }
 
     case "GET /v1/me": {
-      const user = await signedIn(request, env, nowMs);
+      let user = await signedIn(request, env, nowMs);
+      // An account still on its placeholder handle gets one made for it now.
+      if (user.handle === "user" + user.id && user.handle_changed_at === null && (await fillHandles(env, user.id)) > 0) user = await signedIn(request, env, nowMs);
       const { kind, metric, day, board, country } = rankingQuery(url, nowMs);
       const mine = await standing(env, url.origin, user.id, kind, metric, day, board, country);
       // Only the account call the clients make after each upload asks for the total of every month.
@@ -203,7 +205,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         user: {
           login: user.login, login_source: user.login_source, avatar_url: avatarUrlOf(url.origin, user),
           // The account's own name, and when it may be changed next (null: now). Clients from before handles ignore them.
-          handle: user.handle, handle_changeable_at: handleChangeableAt(user), handle_chosen: user.handle_changed_at !== null,
+          handle: user.handle, handle_changeable_at: handleChangeableAt(user),
           // The provider picture (GitHub's, else Google's), offered even while another is shown; named before Google sign-in.
           github_avatar_url: user.avatar_url, country: user.country, identities: await identitiesOf(env, user.id),
         },
@@ -396,7 +398,7 @@ export default {
 
   async scheduled(_event, env, ctx): Promise<void> {
     const nowMs = Date.now();
-    ctx.waitUntil(Promise.all([cleanUp(env, nowMs), finalizeSeasons(env, nowMs),
+    ctx.waitUntil(Promise.all([cleanUp(env, nowMs), finalizeSeasons(env, nowMs), fillHandles(env),
       collectSkills(env, nowMs).then((result) => console.log("skills", JSON.stringify(result))).catch((error) => console.error("skills", String(error)))]));
   },
 } satisfies ExportedHandler<Env>;

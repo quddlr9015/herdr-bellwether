@@ -5,7 +5,8 @@ ALTER TABLE users ADD COLUMN handle TEXT;
 ALTER TABLE users ADD COLUMN handle_changed_at INTEGER;
 
 -- Every account first gets a placeholder, then the maker's own, then each account its GitHub login or its login when
--- that fits a handle and no account made before it takes the same one.
+-- that fits a handle and no account made before it takes the same one. The rest (Korean names, say) get one made from
+-- their name by the server (fillHandles) the next time they load their account or the daily job runs.
 UPDATE users SET handle = 'user' || id;
 UPDATE users SET handle = 'bivr' WHERE id = 68423627;
 UPDATE users SET handle = c.handle FROM (
