@@ -17,6 +17,7 @@ import { clientUpdates } from "./updates";
 import { finalizeSeasons, seasonsOf } from "./seasons";
 import { collectSkills } from "./skills";
 import LOGO_PNG from "./assets/logo.png";
+import { ART } from "./art";
 
 const MAX_UPLOAD_BYTES = 512 * 1024;
 const PUBLIC_TTL_S = 60;
@@ -123,6 +124,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       page = Response.redirect(new URL(sitePath(preferredSiteLocale(request.headers), bare) + url.search, url).href, 302);
     } else if (url.pathname === "/privacy") page = privacyPage();
     else if (url.pathname === "/logo.png") page = new Response(LOGO_PNG, { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } });
+    else if (url.pathname.startsWith("/art/") && Object.hasOwn(ART, url.pathname.slice(5))) {
+      page = new Response(ART[url.pathname.slice(5)], { headers: { "content-type": "image/webp", "cache-control": "public, max-age=604800" } });
+    }
     else if (url.pathname === "/robots.txt") page = robotsPage();
     else if (url.pathname === "/sitemap.xml") page = sitemapPage();
     if (page) return request.method === "HEAD" ? new Response(null, page) : page;

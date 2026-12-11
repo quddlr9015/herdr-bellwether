@@ -14,8 +14,8 @@
     { "pattern": "leagueoftokens.kohanacloud.com", "custom_domain": true }
   ],
   "observability": { "enabled": true },
-  // The website's logo is bundled as bytes (src/assets/logo.png, served at /logo.png).
-  "rules": [{ "type": "Data", "globs": ["**/*.png"] }],
+  // The website's pictures are bundled as bytes: the logo (src/assets/logo.png, at /logo.png) and the monster room (src/assets/art, at /art/).
+  "rules": [{ "type": "Data", "globs": ["**/*.png", "**/*.webp"] }],
   "d1_databases": [
     {
       "binding": "DB",
