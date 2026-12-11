@@ -32,5 +32,5 @@
   ],
   "triggers": { "crons": ["17 3 * * *"] },
   // APP_MIN_VERSION and APP_FORCE_UPDATE, when set, make older desktop apps update now and install it by themselves (src/updates.ts).
-  "vars": { "GITHUB_CLIENT_ID": "Ov23li0QZfKZBDtvCKhq" }
+  "vars": { "GITHUB_CLIENT_ID": "Ov23li0QZfKZBDtvCKhq", "APP_MIN_VERSION": "1.9.1", "APP_FORCE_UPDATE": "true" }
 }

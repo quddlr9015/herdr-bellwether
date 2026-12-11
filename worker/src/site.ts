@@ -78,7 +78,15 @@ footer{padding:28px 0 48px;font-size:14px;color:var(--muted);display:flex;gap:18
 .logo{display:inline-grid;place-items:center;flex:none;vertical-align:-3px}.logo svg{width:100%;height:100%}
 .quiet{color:var(--text-2);font-size:15px;margin:8px 0 0}
 .primary.small{font-size:15px;padding:10px 20px;margin-top:14px}
-.teasers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding:20px 0 88px}
+.teasers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:52px 16px;padding:52px 0 88px}
+.skill-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}.skill-list li{display:flex;align-items:center;gap:10px;min-width:0;font-size:15px}
+.skill-list b{flex:1;min-width:0;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.skill-list .num{color:var(--up);font-size:15px;white-space:nowrap}.skill-list .face{border-radius:8px}
+.app-intro{border-top:0;padding:16px 0 40px;text-align:center}.app-intro .sub{margin:0 auto 40px}
+.features{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;text-align:left}
+.feature{margin:0;display:flex;flex-direction:column;gap:18px}
+.shot{border-radius:28px;background:var(--panel-2);padding:22px 22px 0;overflow:hidden;height:440px}
+.shot img{display:block;width:100%;height:auto;border-radius:18px 18px 0 0;box-shadow:0 12px 30px -12px rgb(40 20 10/.25)}
+.feature figcaption{padding:0 6px}.feature b{display:block;font-size:19px;font-weight:700;margin-bottom:4px}.feature span{color:var(--text-2);font-size:15px}
 .teaser{position:relative;display:flex;flex-direction:column;text-decoration:none;background:var(--panel);border:1px solid var(--line);border-radius:28px;padding:24px 26px;box-shadow:var(--shadow);transition:transform .2s}
 .teaser:hover{transform:translateY(-3px)}.teaser>small{color:var(--muted);font-size:13px;font-weight:600;margin-bottom:12px}
 .teaser .peek{position:absolute;top:-34px;right:22px;width:auto;height:58px;transition:transform .2s;filter:drop-shadow(0 4px 4px rgb(60 25 15/.18))}
@@ -126,7 +134,7 @@ footer{padding:28px 0 48px;font-size:14px;color:var(--muted);display:flex;gap:18
 .dlgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}.dl.main{grid-column:span 2;background:var(--ink);border-color:var(--ink);color:var(--on-ink)}.dl.main b{font-size:21px}.dl.main span{color:inherit;opacity:.7}
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:22px 0 8px}.steps div{background:var(--panel-2);border-radius:20px;padding:18px 20px;font-size:14.5px;color:var(--text-2)}.steps b{display:block;color:var(--text);font-size:16px;margin-bottom:4px}
 main{padding-bottom:48px}
-@media (max-width:900px){.head{grid-template-columns:minmax(0,1fr)}.teasers{grid-template-columns:minmax(0,1fr);gap:44px}.podium{grid-template-columns:minmax(0,1fr)}.lower{grid-template-columns:minmax(0,1fr)}h2{font-size:32px}}
+@media (max-width:900px){.head{grid-template-columns:minmax(0,1fr)}.teasers{grid-template-columns:minmax(0,1fr);gap:44px}.features{grid-template-columns:minmax(0,1fr);gap:36px}.shot{height:400px}.podium{grid-template-columns:minmax(0,1fr)}.lower{grid-template-columns:minmax(0,1fr)}h2{font-size:32px}}
 @media (max-width:760px){.page-head h1,.head h1{font-size:34px}.chips{margin-left:0}.steps{grid-template-columns:1fr}.dl.main{grid-column:auto}
  .thead{display:none}.models .row,.people .row{grid-template-columns:30px minmax(0,1fr) auto;grid-template-areas:"rk name t" "chg bar u";row-gap:6px;padding:12px 16px}
  .row .rk{grid-area:rk}.row .chg{grid-area:chg}.row .mdl,.row .who{grid-area:name}.row .bar{grid-area:bar}.row .t{grid-area:t}.row .u{grid-area:u}.people .row .c{grid-area:u}.models .row .c,.mdl small{display:none}}
@@ -309,10 +317,11 @@ const peek = (n: number) => monster(n, ' class="peek" loading="lazy" aria-hidden
 export async function homePage(env: Env, locale: SiteLocale, negotiated = false): Promise<Response> {
   const t = textIn(locale);
   const today = utcDay(Date.now());
-  const [release, models, people] = await Promise.all([
+  const [release, models, people, skills] = await Promise.all([
     latestRelease().catch(() => null),
     modelBoard(env, "month", "tokens", today),
     leaderboard(env, SITE_ORIGIN, "month", "tokens", today),
+    skillBoard(env, "week", "all", Date.now()).catch(() => null),
   ]);
   const version = release ? t("version") + " " + htmlText(release.version) + " · " : "";
   const gathering = '<p class="quiet">' + t("gathering") + "</p>";
@@ -333,6 +342,16 @@ export async function homePage(env: Env, locale: SiteLocale, negotiated = false)
     (riser ? '<span class="big">' + makerLogo(riser.family, 22) + htmlText(riser.model) + " " + moveBadge(riser.rank, riser.previous_rank) + '</span><p class="quiet">' +
       (riser.previous_rank === null ? t("riserNew", { users: riser.users }) : t("riserUp", { n: riser.previous_rank - riser.rank, users: riser.users })) + "</p>" : gathering) +
     '<span class="go">' + t("seeMore") + "</span></a>";
+  // The three skills that gained most stars this week, each with how many.
+  const risingSkills = (skills?.rising ?? []).slice(0, 3).map((skill) => '<li><img class="face" src="' + htmlText((skill.avatar ?? "") + ((skill.avatar ?? "").includes("?") ? "&" : "?") + "s=48") + '" alt="" width="24" height="24" loading="lazy">' +
+    "<b>" + htmlText(skill.name.split("/")[1] ?? skill.name) + '</b><span class="num">' + (skills!.covered > 0 ? "+" + compact(skill.gain) : t("perDay", { n: compact(skill.perDay) })) + " ★</span></li>").join("");
+  const skillsTeaser = '<a class="teaser" href="' + sitePath(locale, "skills") + '">' + peek(1) + "<small>" + t("teaserSkills") + "</small>" +
+    (risingSkills ? '<ol class="skill-list">' + risingSkills + "</ol>" : gathering) + '<span class="go">' + t("seeSkills") + "</span></a>";
+  // What the app looks like: its Today, History and Ranking screens, each with what it shows.
+  const screen = (name: string, title: Copy, text: Copy) => '<figure class="feature"><div class="shot"><img src="/art/app-' + name + "-" + locale.toLowerCase() + '.webp" alt="" width="828" height="1520" loading="lazy"></div>' +
+    "<figcaption><b>" + t(title) + "</b><span>" + t(text) + "</span></figcaption></figure>";
+  const appIntro = '<section class="app-intro"><h2>' + t("appTitle") + '</h2><p class="sub">' + t("appLead") + '</p><div class="features">' +
+    screen("today", "featTodayTitle", "featTodayText") + screen("history", "featHistoryTitle", "featHistoryText") + screen("ranking", "featRankTitle", "featRankText") + "</div></section>";
 
   const canonical = SITE_ORIGIN + sitePath(locale, "home");
   const image = DOCS_URL + "/site-usage-" + locale.toLowerCase() + ".jpg";
@@ -364,7 +383,8 @@ export async function homePage(env: Env, locale: SiteLocale, negotiated = false)
       '<a class="ghost" href="' + download + '" hidden>' + t("other") + "</a></div>" + total +
       '</div><div class="crew" aria-hidden="true">' + crew + "</div></div>" +
       '<div class="statement"><p>' + t("lead") + '</p><small>' + version + t("free") + " · " + t("supported") + "</small></div>" +
-      '<div class="teasers">' + modelTeaser + peopleTeaser + riserTeaser + "</div>",
+      appIntro +
+      '<div class="teasers">' + modelTeaser + peopleTeaser + riserTeaser + skillsTeaser + "</div>",
   });
 }
 
