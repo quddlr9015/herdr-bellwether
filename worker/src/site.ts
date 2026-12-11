@@ -259,7 +259,7 @@ function sitePage({ locale, page, title, description, body, negotiated = false, 
     '<meta name="google-site-verification" content="9kuoI-UR_qHJFxgs3z060Q7wNyVr6sLLbtJ1JnXkGLs">\n' +
     '<link rel="canonical" href="' + canonical + '">\n' + alternatives + "\n" +
     '<link rel="alternate" hreflang="x-default" href="' + SITE_ORIGIN + sitePath(DEFAULT_LOCALE, page) + '">\n' +
-    '<meta property="og:type" content="website"><meta property="og:site_name" content="League of Tokens">\n' +
+    '<meta property="og:type" content="website"><meta property="og:site_name" content="Token Monster">\n' +
     '<meta property="og:url" content="' + canonical + '"><meta property="og:locale" content="' + SOCIAL_LOCALES[locale] + '">\n' + socialAlternatives + "\n" +
     '<meta property="og:title" content="' + title + '"><meta property="og:description" content="' + description + '">\n' +
     '<meta property="og:image" content="' + image + '"><meta name="twitter:card" content="summary">\n' +
@@ -270,7 +270,7 @@ function sitePage({ locale, page, title, description, body, negotiated = false, 
     '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n' +
     '<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&display=swap" rel="stylesheet">\n' +
     "<style>" + SITE_STYLE + "</style></head><body>\n" +
-    '<div class="wrap">\n<header><a class="brand" href="' + sitePath(locale, "home") + '"><img src="' + LOGO_URL + '" alt="" width="34" height="34">League of Tokens</a>\n' +
+    '<div class="wrap">\n<header><a class="brand" href="' + sitePath(locale, "home") + '"><img src="' + LOGO_URL + '" alt="" width="34" height="34">Token Monster</a>\n' +
     '<nav aria-label="' + t("nav") + '">' + nav + "</nav>\n" +
     '<details class="language-picker"><summary aria-label="' + t("language") + " · " + LANGUAGE_NAMES[locale] + '"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c4 4 4 14 0 18-4-4-4-14 0-18Z"/></svg><span lang="' + locale + '">' + LANGUAGE_NAMES[locale] + '</span></summary><div class="language-menu">' + languageLinks + "</div></details>\n" +
     "</header>\n<main>" + body + "</main>\n" +
@@ -323,9 +323,9 @@ export async function homePage(env: Env, locale: SiteLocale, negotiated = false)
   const structuredData = JSON.stringify({
     "@context": "https://schema.org",
     "@graph": [
-      { "@type": "WebSite", "@id": SITE_ORIGIN + "/#website", url: SITE_ORIGIN + "/", name: "League of Tokens", inLanguage: SITE_LOCALES },
+      { "@type": "WebSite", "@id": SITE_ORIGIN + "/#website", url: SITE_ORIGIN + "/", name: "Token Monster", inLanguage: SITE_LOCALES },
       {
-        "@type": "SoftwareApplication", "@id": SITE_ORIGIN + "/#app", name: "League of Tokens", url: canonical,
+        "@type": "SoftwareApplication", "@id": SITE_ORIGIN + "/#app", name: "Token Monster", url: canonical,
         inLanguage: locale, description: siteText(locale, "description"), operatingSystem: ["macOS", "Windows", "Linux"],
         applicationCategory: "UtilitiesApplication", screenshot: image, downloadUrl: SITE_ORIGIN + sitePath(locale, "download"),
         offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },

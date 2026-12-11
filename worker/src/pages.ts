@@ -10,7 +10,8 @@ export const RELEASES_URL = `https://github.com/${APP_REPO}/releases/latest`;
 const MASCOT_URL = "https://avatars.githubusercontent.com/u/365894018?s=256";
 /** The website's pictures: the app's logo and screens, served from the desktop app's repository. */
 export const DOCS_URL = `https://raw.githubusercontent.com/${APP_REPO}/main/docs`;
-export const LOGO_URL = `${DOCS_URL}/logo.png`;
+/** The Token Monster logo, served by this server (src/assets/logo.png at /logo.png). */
+export const LOGO_URL = `${SITE_ORIGIN}/logo.png`;
 
 /** What each download link names, as the end of the release file's name. */
 export const DOWNLOADS = {
@@ -86,9 +87,9 @@ export function sitemapPage(): Response {
   });
 }
 
-export const privacyPage = () => page("League of Tokens privacy policy", `
+export const privacyPage = () => page("Token Monster privacy policy", `
 <h1>Privacy policy</h1>
-<p>League of Tokens (the macOS, Windows and Linux app, the Herdr mod, the discontinued Orca plugin and this server) collects only what the leaderboards need.</p>
+<p>Token Monster (the macOS, Windows and Linux app, the Herdr mod, the discontinued Orca plugin and this server) collects only what the leaderboards need.</p>
 <h2>What is collected</h2>
 <ul>
 <li>After you sign in, every 10 minutes: token counts per AI model and UTC day, a keyed hash of the ids of commits you authored (unless you turn commit sharing off), and a random id for each machine. Prompts, code, file names, repository names and paths are never sent.</li>
@@ -111,16 +112,16 @@ export function joinPage(raw: string): Response {
   try {
     code = parseInviteCode(raw);
   } catch {
-    return page("League of Tokens invite", "<h1>This invite link is not valid</h1><p>Ask for the link again, or <a href=\"/\">get League of Tokens</a>.</p>", undefined, true);
+    return page("Token Monster invite", "<h1>This invite link is not valid</h1><p>Ask for the link again, or <a href=\"/\">get Token Monster</a>.</p>", undefined, true);
   }
   const shown = code.slice(0, 4) + "-" + code.slice(4);
-  return page(`Join a league on League of Tokens`, `
+  return page(`Join a league on Token Monster`, `
 <p><img src="${MASCOT_URL}" alt="" width="72" height="72" style="border-radius:16px"></p>
 <h1>You're invited to a league</h1>
-<p>League of Tokens ranks AI coding token usage. A league is a private board for the people in it.</p>
+<p>Token Monster ranks AI coding token usage. A league is a private board for the people in it.</p>
 <p style="font:700 34px/1.2 ui-monospace,Menlo,monospace;letter-spacing:3px;margin:24px 0">${shown}</p>
 <ol>
-<li><a href="/download">Get League of Tokens</a> for Mac, Windows or Linux, and sign in.</li>
+<li><a href="/download">Get Token Monster</a> for Mac, Windows or Linux, and sign in.</li>
 <li>Open <b>Ranking</b>, choose <b>Leagues</b>, then <b>Join with a code</b>.</li>
 <li>Enter the code above, or paste this page's link.</li>
 </ol>`, undefined, true);
