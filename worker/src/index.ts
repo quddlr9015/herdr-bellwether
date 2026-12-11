@@ -211,7 +211,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         },
         settings: {
           listed: user.listed, share_commits: user.share_commits, share_country: user.share_country, show_flag: user.show_flag,
-          avatar: user.avatar_choice, has_custom_avatar: user.has_custom_avatar,
+          avatar: user.avatar_choice, has_custom_avatar: user.has_custom_avatar, partner: user.partner,
         },
         ...mine,
         ...total,

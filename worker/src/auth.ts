@@ -32,6 +32,8 @@ export interface SessionUser {
   avatar_choice: string;
   avatar_version: number;
   has_custom_avatar: boolean;
+  /** The partner monster picked in the Monster skin, 0 to 6, or null. */
+  partner: number | null;
   tokenHash: string;
 }
 
@@ -215,10 +217,10 @@ export async function requireUser(request: Request, env: Env, nowMs: number): Pr
   const tokenHash = await sha256Hex(match[1]);
   const row = await env.DB.prepare(
     `SELECT s.expires_at, u.id, u.login, u.handle, u.handle_changed_at, u.login_source, u.avatar_url, u.listed, u.share_commits, u.share_country, u.show_flag, u.country,
-       u.avatar_choice, u.avatar_version, u.custom_avatar IS NOT NULL AS has_custom_avatar FROM sessions s JOIN users u ON u.id = s.user_id
+       u.avatar_choice, u.avatar_version, u.custom_avatar IS NOT NULL AS has_custom_avatar, u.partner FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ?1`,
   ).bind(tokenHash).first<{ expires_at: number; id: number; login: string; handle: string; handle_changed_at: number | null; login_source: string; avatar_url: string | null; listed: number; share_commits: number; share_country: number; show_flag: number; country: string | null;
-    avatar_choice: string; avatar_version: number; has_custom_avatar: number }>();
+    avatar_choice: string; avatar_version: number; has_custom_avatar: number; partner: number | null }>();
   if (!row || row.expires_at <= nowMs) throw new HttpError(401, "unauthorized");
   if (row.expires_at - nowMs < RENEW_WITHIN_DAYS * DAY_MS) {
     await env.DB.prepare("UPDATE sessions SET expires_at = ?2 WHERE token_hash = ?1")
@@ -239,14 +241,21 @@ export async function requireUser(request: Request, env: Env, nowMs: number): Pr
     avatar_choice: row.avatar_choice,
     avatar_version: row.avatar_version,
     has_custom_avatar: row.has_custom_avatar === 1,
+    partner: row.partner,
     tokenHash,
   };
 }
 
+/** How many partner monsters the Monster skin has. */
+const PARTNERS = 7;
+
 /** Applies the owner's settings. Turning commit sharing off forgets the commits already sent. */
 export async function updateSettings(env: Env, user: SessionUser, body: unknown, nowMs: number) {
-  const { listed, share_commits: shareCommits, share_country: shareCountry, show_flag: showFlag, avatar } =
-    (body ?? {}) as { listed?: unknown; share_commits?: unknown; share_country?: unknown; show_flag?: unknown; avatar?: unknown };
+  const { listed, share_commits: shareCommits, share_country: shareCountry, show_flag: showFlag, avatar, partner } =
+    (body ?? {}) as { listed?: unknown; share_commits?: unknown; share_country?: unknown; show_flag?: unknown; avatar?: unknown; partner?: unknown };
+  if (partner !== undefined && partner !== null && !(Number.isInteger(partner) && (partner as number) >= 0 && (partner as number) < PARTNERS)) {
+    throw new HttpError(400, "bad_settings", "partner must be a monster from 0 to " + (PARTNERS - 1) + ", or null.");
+  }
   if (avatar !== undefined && !(AVATAR_CHOICES as readonly unknown[]).includes(avatar)) {
     throw new HttpError(400, "bad_settings", "avatar must be github, custom or initials.");
   }
@@ -260,13 +269,14 @@ export async function updateSettings(env: Env, user: SessionUser, body: unknown,
     share_country: (shareCountry as boolean | undefined) ?? user.share_country,
     show_flag: (showFlag as boolean | undefined) ?? user.show_flag,
     avatar: (avatar as AvatarChoice | undefined) ?? (user.avatar_choice as AvatarChoice),
+    partner: partner === undefined ? user.partner : (partner as number | null),
   };
   const statements = [
     // Turning country sharing off also forgets the country; the next upload records it again once it is back on.
     env.DB.prepare(
-      `UPDATE users SET listed = ?2, share_commits = ?3, share_country = ?4, show_flag = ?6, avatar_choice = ?7,
+      `UPDATE users SET listed = ?2, share_commits = ?3, share_country = ?4, show_flag = ?6, avatar_choice = ?7, partner = ?8,
          country = CASE WHEN ?4 = 1 THEN country ELSE NULL END, updated_at = ?5 WHERE id = ?1`,
-    ).bind(user.id, next.listed ? 1 : 0, next.share_commits ? 1 : 0, next.share_country ? 1 : 0, nowMs, next.show_flag ? 1 : 0, next.avatar),
+    ).bind(user.id, next.listed ? 1 : 0, next.share_commits ? 1 : 0, next.share_country ? 1 : 0, nowMs, next.show_flag ? 1 : 0, next.avatar, next.partner),
   ];
   if (!next.share_commits) {
     statements.push(

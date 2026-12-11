@@ -40,6 +40,8 @@ interface TotalsRow extends Totals {
   avatar_choice: string;
   avatar_version: number;
   avatar_url: string | null;
+  /** The partner monster picked in the Monster skin, 0 to 6, or null. */
+  partner: number | null;
   previous_rank: number | null;
   /** The GitHub login of a linked GitHub sign-in, for a link to the GitHub profile; null for Google-only accounts. */
   github: string | null;
@@ -64,6 +66,7 @@ const entryOf = (origin: string, offset = 0) => (row: TotalsRow, index: number) 
   avatar_url: avatarUrlOf(origin, { id: row.user_id, ...row }),
   country: row.flag,
   github: row.github,
+  partner: row.partner,
   online: (row.seen_at ?? 0) > Date.now() - ONLINE_WINDOW_MS,
   ...present(row),
 });
@@ -90,7 +93,7 @@ function boardRows(env: Env, column: string, who: string, whoBindings: unknown[]
        FROM period_totals t JOIN users u ON u.id = t.user_id
        WHERE t.period = ?2 AND ${who} AND t.${column} > 0)
      SELECT t.user_id, u.login, u.handle, u.avatar_url, t.tokens, t.cost_micros, t.commits, before.place AS previous_rank,
-       CASE WHEN ${FLAGGED} THEN u.country END AS flag, u.avatar_choice, u.avatar_version,
+       CASE WHEN ${FLAGGED} THEN u.country END AS flag, u.avatar_choice, u.avatar_version, u.partner,
        (SELECT i.name FROM identities i WHERE i.user_id = t.user_id AND i.provider = 'github' ORDER BY i.created_at LIMIT 1) AS github,
        (SELECT MAX(d.updated_at) FROM device_days d WHERE d.user_id = t.user_id) AS seen_at
      FROM period_totals t JOIN users u ON u.id = t.user_id LEFT JOIN before ON before.user_id = t.user_id
