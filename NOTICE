@@ -1,5 +1,5 @@
-worker/src/pricing.json and the request-counting rules for Claude Code and
-Codex logs come from AI Token Monitor by soulduse
+The price table the mod downloads and the request-counting rules for Claude Code
+and Codex logs come from AI Token Monitor by soulduse
 (https://github.com/soulduse/ai-token-monitor), released under the MIT License.
 
 mods/bellwether/limits is herdr-usage-limits by Anton Nozikov

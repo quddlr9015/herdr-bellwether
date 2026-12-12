@@ -63,7 +63,7 @@ Prompts, code, file names, repository names and paths are never sent. The server
 
 - **Claude Code**: `~/.claude/projects/**/*.jsonl` (or `$CLAUDE_CONFIG_DIR`). One request per message id and request id; a streamed request written twice counts once.
 - **Codex**: `~/.codex/sessions` and `archived_sessions` (or `$CODEX_HOME`). One request per `token_count` event. Resumed sessions and subagents replay their parent's events in a new file; those replays are recognised by session, model, request usage and running total, and count once.
-- **Cost** uses [pricing.json](worker/src/pricing.json) from [ai-token-monitor](https://github.com/soulduse/ai-token-monitor): list API prices per model, including cache and long-context tiers. The mod and the server share one implementation ([pricing.js](mods/bellwether/lib/pricing.js)), and the mod downloads the server's table, so the numbers you see match the leaderboard. Subscription plans are not reflected.
+- **Cost** uses the price table from [ai-token-monitor](https://github.com/soulduse/ai-token-monitor): list API prices per model, including cache and long-context tiers. The mod and the server share one implementation ([pricing.js](mods/bellwether/lib/pricing.js)), and the mod downloads the server's table, so the numbers you see match the leaderboard. Subscription plans are not reflected.
 - **Commits** are non-merge commits on any branch whose author email matches `git config user.email` of that repository.
 - Days are UTC days so everyone shares the same boundaries.
 
@@ -71,49 +71,7 @@ The scanner (`mods/bellwether/helpers`) records each request once in a local led
 
 ## Server
 
-`worker/` is a Cloudflare Worker with a D1 database, deployed at `https://herdr-rank-api.kohanacloud.com`. The same Worker serves the download page at `https://leagueoftokens.kohanacloud.com`.
-
-| Endpoint | Purpose |
-|---|---|
-| `GET /`, `GET /privacy` | The download page and privacy policy, linked from Google's sign-in screen. The download page reads the desktop app's latest GitHub release, cached for 10 minutes |
-| `GET /download/:target` | Redirects to that installer in the desktop app's latest GitHub release. `target` is mac-arm64, mac-x64, win, win-x64, win-arm64, linux-x64, linux-arm64 (AppImage), deb-x64 or deb-arm64 |
-| `GET /v1/leaderboard?period=day\|week\|month&metric=cost\|tokens\|commits[&date=YYYY-MM-DD][&country=KR]` | Top 100 with each entry's rank in the previous period, cached at the edge for 60 s. `country` narrows the board to that country's people who show their flag, and `countries` lists every country with such people on the board |
-| `GET /v1/countries?period=day\|week\|month[&date=YYYY-MM-DD]` | Usage summed per country over its public members with the Claude/Codex split; countries with fewer than 3 members are left out. Cached for 60 s |
-| `GET /v1/users/:login` | A listed user's last 30 days and week and month totals, cached for 60 s |
-| `GET /v1/leagues` | The leagues you are in, with each one's invite code, member count and whether you made it |
-| `POST /v1/leagues` `{"name"}` | Makes a league with you as its owner and first member |
-| `POST /v1/leagues/join` `{"code"}` | Joins the league with that invite code (or invite link); at most 100 people per league and 20 leagues per account |
-| `DELETE /v1/leagues/:id` | Leaves the league; when its owner leaves, the league is deleted |
-| `PATCH /v1/leagues/:id` `{"name"}` | Renames the league; only its owner can |
-| `GET /v1/leagues/:id/board?period=&metric=[&date=][&family=]` | The league's board for its members only, including members hidden from public boards, with your place as `mine` |
-| `GET /join/:code` | The page an invite link opens: the code and how to join |
-| `GET /v1/pricing` | The price table the server ranks with, cached for an hour |
-| `GET /v1/me?period=&metric=[&date=][&country=]` | Your totals, rank, settings, `login_source` and the sign-ins (`identities`) that open your account; with `country`, your rank on that country's board, null unless you show your flag there |
-| `PATCH /v1/me` | `{ "login": string, "listed": bool, "share_commits": bool, "share_country": bool, "show_flag": bool, "avatar": "github"\|"custom"\|"initials" }`; `login` is 2 to 39 letters of any language, digits or hyphens (stored in NFC form) and unique regardless of case (409 `login_taken`), turning `share_country` off also forgets the stored country, `show_flag` adds `country` to your leaderboard entries, and `avatar` picks the picture shown as `avatar_url` (`github` is the sign-in picture, GitHub's or else Google's; `custom` needs an uploaded picture, `initials` shows none) |
-| `PUT /v1/me/avatar`, `DELETE /v1/me/avatar` | Upload `{ "image": "data:image/png\|jpeg\|webp;base64,…" }` (at most 64 KB) and show it, or remove it and go back to the GitHub avatar |
-| `GET /v1/avatars/:id?v=` | An uploaded picture; the URL changes with each upload, so it is cached for good |
-| `POST /v1/usage` | Upload day totals |
-| `POST /v1/auth/device`, `POST /v1/auth/token` | Device-flow sign-in with `{ "provider": "github"\|"google" }` (no body means GitHub). A new Google account, or a GitHub one whose login is taken, gets a made-up login (`login_source: "generated"`). With `"link": true` and your session, the approved sign-in is added to your account instead: `linked`, or `in_use` with the other account's `login` and a `merge_token` |
-| `POST /v1/me/merge` | `{ "merge_token" }` from a link: moves that account's usage, sign-ins and sessions into yours and deletes it. Where both uploaded the same machine's day, the newer upload wins; your login and settings stay |
-| `DELETE /v1/me/identities/:provider/:subject` | Removes a sign-in from your account; the last one cannot go |
-| `POST /v1/auth/logout`, `DELETE /v1/me` | End the session, delete the account |
-
-Every upload replaces that machine's day totals and recomputes the user's day, week and month totals in one transaction, so a leaderboard read touches only the rows it returns. Uploads are validated (40-day window, integer counts, size limits) and rate limited per user; every endpoint is rate limited per IP.
-
-### Operate
-
-```sh
-cd worker
-npm install
-npm test && npm run typecheck
-npm run migrate:remote     # after adding a migration
-npm run deploy
-```
-
-- Secret: `COMMIT_MARK_KEY` (`openssl rand -hex 32 | npx wrangler secret put COMMIT_MARK_KEY`). Optional `GITHUB_CLIENT_SECRET` lets the server revoke each GitHub token right after sign-in. Google sign-in is offered once `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (a Google OAuth client of the "TVs and Limited Input devices" type) are set as secrets; `/v1/health` lists the sign-ins in `sign_in`. The live deployment uses the Google Cloud project `ai-token-ranking-2611` (kohana.manage@gmail.com), published to production with only the openid, email and profile scopes.
-- Prices: replace `worker/src/pricing.json` with a newer copy from ai-token-monitor, run the tests, deploy. Mods pick up the new table within a day; days already stored on the server keep their cost until a machine uploads them again.
-- Hide an account from public boards: `npx wrangler d1 execute herdr-token-rank --remote --command "UPDATE users SET hidden = 1 WHERE login = 'name'"`.
-- A daily cron removes expired sessions and data older than 400 days.
+The ranking server (`https://herdr-rank-api.kohanacloud.com`) and the website ([tokenmonster.app](https://tokenmonster.app)) are kept in a separate, private repository. Everything the mod sends to the server is listed under [What is sent](#what-is-sent), and the code that sends it is in this repository: [lib/api.js](mods/bellwether/lib/api.js) and [main.js](mods/bellwether/main.js).
 
 ## License
 

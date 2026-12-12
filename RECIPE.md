@@ -45,7 +45,7 @@ Components (`ui/style.js`): buttons 28px tall with a 7px corner in three weights
 - `main.js` (state, scanning, uploads, API, avatars, sign-in), `lib/` (`scan.js`, `pricing.js`, `stats.js`, `dates.js`, `format.js`, `api.js`), `ui/` (`bar.js`, `panel.js`, `usage.js`, `ranking.js`, `settings.js`, `charts.js`, `style.js`), `helpers/` (`scan.sh`, `record.awk`, `summarize.awk`), `icons/` (logo: a sheep bell, refresh, github).
 - `herdr`: `exec`, `readTextFile`/`writeTextFile`, `spaces()` (local space folders join the repositories read for commits), `notify`, `nextCommand`, `theme`, `props`, `checking`, `appHome`, `home`.
 - `gpui-kit`/`gpui-base`: `div`, `svg`, `image`, `h_flex`, `v_flex`, `Popover`; `cx.open_url`, `cx.write_to_clipboard`, `cx.sleep`, `cx.timer`.
-- `fetch` to `https://herdr-rank-api.kohanacloud.com` (Cloudflare Worker + D1, source in `worker/`).
+- `fetch` to `https://herdr-rank-api.kohanacloud.com` (the ranking server: a Cloudflare Worker with D1).
 - Programs: `sh`, `awk`, `find`, `wc`, `sort`, `split`, `git`, `curl`; `rg` when installed, else `grep`.
 
 ## Watch out
